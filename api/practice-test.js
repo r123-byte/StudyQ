@@ -1,4 +1,5 @@
 import { createHmac } from 'node:crypto';
+import { rateLimitStoreConfig } from './rate-limit-config.js';
 
 export const config = { api: { bodyParser: false }, maxDuration: 60 };
 
@@ -132,18 +133,7 @@ function json(data, status = 200, extraHeaders = {}) {
 }
 
 function redisConfig() {
-  // Vercel's Upstash integration exposes KV_REST_API_* names. Prefer the
-  // explicit names when present, otherwise use that integration's REST pair.
-  const hasExplicitUpstashConfig = Boolean(process.env.UPSTASH_REDIS_REST_URL || process.env.UPSTASH_REDIS_REST_TOKEN);
-  const url = hasExplicitUpstashConfig ? process.env.UPSTASH_REDIS_REST_URL : process.env.KV_REST_API_URL;
-  const token = hasExplicitUpstashConfig ? process.env.UPSTASH_REDIS_REST_TOKEN : process.env.KV_REST_API_TOKEN;
-  const hmacSecret = process.env.STUDYQ_RATE_LIMIT_HMAC_SECRET;
-  if (!url || !token || !hmacSecret || hmacSecret.length < 32) return null;
-  try {
-    const parsed = new URL(url);
-    if (parsed.protocol !== 'https:' || parsed.username || parsed.password) return null;
-  } catch { return null; }
-  return { url: url.replace(/\/$/, ''), token, hmacSecret };
+  return rateLimitStoreConfig();
 }
 
 async function redisEval(config, script, keys, args) {

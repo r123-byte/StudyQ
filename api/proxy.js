@@ -1,4 +1,5 @@
 import { handleAirwaysFlights } from './airways-flights.js';
+import { rateLimitStoreConfig } from './rate-limit-config.js';
 
 export const config = { runtime: 'edge' };
 
@@ -101,21 +102,13 @@ function fail(status, code, cors) {
 }
 
 function rateLimitConfig(feature) {
-  // Vercel's Upstash integration exposes KV_REST_API_* names. Prefer the
-  // explicit names when present, otherwise use that integration's REST pair.
-  const hasExplicitUpstashConfig = Boolean(process.env.UPSTASH_REDIS_REST_URL || process.env.UPSTASH_REDIS_REST_TOKEN);
-  const url = hasExplicitUpstashConfig ? process.env.UPSTASH_REDIS_REST_URL : process.env.KV_REST_API_URL;
-  const token = hasExplicitUpstashConfig ? process.env.UPSTASH_REDIS_REST_TOKEN : process.env.KV_REST_API_TOKEN;
-  const secret = process.env.STUDYQ_RATE_LIMIT_HMAC_SECRET;
+  const store = rateLimitStoreConfig();
   const limitSetting = FEATURE_LIMITS[feature];
-  if (!url || !token || !secret || secret.length < 32 || !limitSetting) return null;
-  let parsed;
-  try { parsed = new URL(url); } catch { return null; }
-  if (parsed.protocol !== 'https:' || parsed.username || parsed.password) return null;
+  if (!store || !limitSetting) return null;
   const configuredLimit = process.env[limitSetting.env];
   const limit = configuredLimit === undefined || configuredLimit === '' ? limitSetting.fallback : Number(configuredLimit);
   if (!Number.isInteger(limit) || limit < 1 || limit > 1000) return null;
-  return { url: url.replace(/\/$/, ''), token, secret, limit };
+  return { ...store, limit };
 }
 
 function publicClientIp(request) {
@@ -123,6 +116,14 @@ function publicClientIp(request) {
   // Vercel documents that it overwrites x-forwarded-for with the public IP.
   const ip = value.split(',')[0].trim();
   return ip && ip.length <= 64 && /^[0-9a-fA-F:.]+$/.test(ip) ? ip : '';
+}
+
+function rateLimitFailure(reason, feature, cors) {
+  console.error('StudyQ rate-limit service unavailable', { feature, reason });
+  return json({ error: { code: 'RATE_LIMIT_SERVICE_UNAVAILABLE', reason } }, 503, {
+    ...(cors || {}),
+    'Cache-Control': 'no-store'
+  });
 }
 
 async function hmacDigest(secret, value) {
@@ -148,10 +149,11 @@ async function rateLimitEval(config, script, keys, args) {
 async function withFeatureRateLimit(request, feature, operation, cors) {
   const config = rateLimitConfig(feature);
   const ip = publicClientIp(request);
-  if (!config || !ip) return fail(503, 'RATE_LIMIT_SERVICE_UNAVAILABLE', cors);
+  if (!config) return rateLimitFailure('CONFIGURATION_INVALID', feature, cors);
+  if (!ip) return rateLimitFailure('CLIENT_IP_UNAVAILABLE', feature, cors);
   let digest;
-  try { digest = await hmacDigest(config.secret, `${feature}\n${ip}`); }
-  catch { return fail(503, 'RATE_LIMIT_SERVICE_UNAVAILABLE', cors); }
+  try { digest = await hmacDigest(config.hmacSecret, `${feature}\n${ip}`); }
+  catch { return rateLimitFailure('SIGNATURE_FAILED', feature, cors); }
   // Redis Cluster-compatible hash tag keeps the two Lua keys in one slot.
   const base = `studyq:ai:${feature}:v1:{${digest}}`;
   const keys = [`${base}:success`, `${base}:pending`];
@@ -161,7 +163,7 @@ async function withFeatureRateLimit(request, feature, operation, cors) {
   try {
     reservation = await rateLimitEval(config, RESERVE_RATE_SCRIPT, keys, [now, config.limit, id, RATE_WINDOW_MS]);
   } catch {
-    return fail(503, 'RATE_LIMIT_SERVICE_UNAVAILABLE', cors);
+    return rateLimitFailure('STORE_RESERVATION_FAILED', feature, cors);
   }
   if (Number(reservation[0]) !== 1) {
     const resetAt = Number(reservation[2]) || now + RATE_WINDOW_MS;
@@ -192,7 +194,7 @@ async function withFeatureRateLimit(request, feature, operation, cors) {
   } catch {
     // Leave the atomic reservation in Redis for the whole window. The upstream
     // succeeded, so expiring it early could grant an uncounted retry.
-    return json({ error: { code: 'RATE_LIMIT_SERVICE_UNAVAILABLE' } }, 503, {
+    return json({ error: { code: 'RATE_LIMIT_SERVICE_UNAVAILABLE', reason: 'STORE_COMMIT_FAILED' } }, 503, {
       ...(cors || {}), 'Retry-After': String(Math.ceil(RATE_WINDOW_MS / 1000)),
       'X-RateLimit-Limit': String(config.limit), 'X-RateLimit-Remaining': '0'
     });

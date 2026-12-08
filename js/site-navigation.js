@@ -21,9 +21,6 @@
     { group: "focusPlan", items: [
       { key: "pomo", href: "pomodoro/", tone: "tone-mint", icon: '<circle cx="12" cy="13" r="8"></circle><path d="M12 9v4l2 2M9 2h6M12 2v3M19 5l-1.5 1.5M5 5l1.5 1.5"></path>' },
       { key: "planner", href: "planner/", tone: "tone-sand", icon: '<rect x="3" y="4" width="18" height="18" rx="2"></rect><path d="M16 2v4M8 2v4M3 10h18M9 15l2 2 4-4"></path>' }
-    ] },
-    { group: "journey", items: [
-      { key: "airways", href: "airways/index.html", tone: "tone-blue", icon: '<path d="m2 16 20-8-8-2-2-4-2 1 1 4-5 2-3-2-1 1 2 4-2 3z"></path>' }
     ] }
   ];
 
@@ -31,14 +28,14 @@
     en: {
       start: "START HERE", home: "Home", study: "STUDY", focusPlan: "FOCUS & PLAN",
       calc: "Grade Calculator", word: "Word Trainer", flashcards: "Flashcards",
-      practiceTest: "Practice Test", pomo: "Pomodoro Timer", planner: "Testweek Planner", airways: "StudyQ Airways",
-      journey: "STUDY JOURNEY", airways: "StudyQ Airways", note: "Free tools, made for students.", expand: "Expand navigation", collapse: "Collapse navigation"
+      practiceTest: "Practice Test", pomo: "Pomodoro Timer", planner: "Testweek Planner",
+      note: "Free tools, made for students.", expand: "Expand navigation", collapse: "Collapse navigation"
     },
     nl: {
       start: "BEGIN HIER", home: "Startpagina", study: "LEREN", focusPlan: "FOCUS & PLANNEN",
       calc: "Cijfercalculator", word: "Woordtrainer", flashcards: "Flashcards",
-      practiceTest: "Oefentoets", pomo: "Pomodoro-timer", planner: "Toetsweekplanner", airways: "StudyQ Airways",
-      journey: "STUDYREIS", airways: "StudyQ Airways", note: "Gratis tools, gemaakt voor scholieren.", expand: "Navigatie uitklappen", collapse: "Navigatie inklappen"
+      practiceTest: "Oefentoets", pomo: "Pomodoro-timer", planner: "Toetsweekplanner",
+      note: "Gratis tools, gemaakt voor scholieren.", expand: "Navigatie uitklappen", collapse: "Navigatie inklappen"
     }
   };
 

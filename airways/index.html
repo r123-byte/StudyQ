@@ -1,0 +1,530 @@
+<!doctype html>
+<html lang="nl">
+<head>
+  <script src="../js/site-navigation-state.js?v=8"></script>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>StudyQ Airways | Book a study flight</title>
+  <meta name="description" content="Choose your flight route and study duration with StudyQ Airways.">
+  <link rel="canonical" href="https://studyq-nu.vercel.app/airways/">
+  <link rel="icon" type="image/png" href="../favicon.png">
+  
+  <!-- Site Shell Dependencies -->
+  <link rel="stylesheet" href="../footer.css?v=2">
+  <link rel="stylesheet" href="../animations.css">
+  <link rel="stylesheet" href="../page-intro.css?v=5">
+  <link rel="stylesheet" href="../language-switcher.css">
+  <link rel="stylesheet" href="../site-navigation.css?v=14">
+  <link rel="stylesheet" href="../site-ui-consistency.css?v=11">
+  <link rel="stylesheet" href="./airways.css">
+  <style>
+    html.has-site-sidebar body { padding-left:calc(var(--site-sidebar-width) + 1.5rem) !important; background-image:none !important; }
+    .top-bar .brand-icon, .top-bar .brand-mark { display:inline-flex !important; width:42px !important; height:42px !important; flex:0 0 42px !important; border:0 !important; border-radius:0 !important; background:transparent !important; box-shadow:none !important; animation:none !important; }
+    .top-bar .brand-icon img, .top-bar .brand-mark img { transform:scale(2.15) !important; }
+    @media(max-width:760px) { html.has-site-sidebar body { padding-left:0 !important; } }
+  </style>
+  <style>
+    @font-face { font-family:'Sofia Pro'; src:url('../assets/fonts/sofia-pro/Sofia%20Pro%20Regular%20Az.otf') format('opentype'); font-style:normal; font-weight:400; font-display:swap; }
+    @font-face { font-family:'Sofia Pro'; src:url('../assets/fonts/sofia-pro/Sofia%20Pro%20Medium%20Az.otf') format('opentype'); font-style:normal; font-weight:500; font-display:swap; }
+    @font-face { font-family:'Sofia Pro'; src:url('../assets/fonts/sofia-pro/Sofia%20Pro%20Semi%20Bold%20Az.otf') format('opentype'); font-style:normal; font-weight:600; font-display:swap; }
+    @font-face { font-family:'Sofia Pro'; src:url('../assets/fonts/sofia-pro/Sofia%20Pro%20Bold%20Az.otf') format('opentype'); font-style:normal; font-weight:700; font-display:swap; }
+    @font-face { font-family:'Sofia Pro'; src:url('../assets/fonts/sofia-pro/Sofia%20Pro%20Black%20Az.otf') format('opentype'); font-style:normal; font-weight:900; font-display:swap; }
+  </style>
+  
+  <script src="../js/site-navigation.js?v=8" defer></script>
+  <script src="../page-intro.js?v=8" defer></script>
+  <script src="../js/language-picker.js" defer></script>
+  
+</head>
+<body>
+  <svg class="liquid-glass-filter" aria-hidden="true" focusable="false">
+    <filter id="calculator-glass-distortion" x="-20%" y="-20%" width="140%" height="140%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.008 0.012" numOctaves="2" seed="8" result="glass-noise" />
+      <feDisplacementMap in="SourceGraphic" in2="glass-noise" scale="18" xChannelSelector="R" yChannelSelector="G" />
+    </filter>
+  </svg>
+  <div class="flight-decoration" aria-hidden="true">
+    <span class="flight-trail"></span>
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M12 1.5 9.5 9 2.5 12v2l7-1.6v5.1l-2.2 1.3v1.4l4.7-1.2 4.7 1.2v-1.4l-2.2-1.3v-5.1l7 1.6v-2l-7-3L12 1.5Z" transform="rotate(90 12 12)" />
+    </svg>
+  </div>
+  <div class="shell">
+    <div class="page">
+      <!-- Header copied from the Grade Calculator -->
+      <header class="top-bar">
+        <a href="../index.html" class="brand">
+          <span class="brand-icon" aria-hidden="true"><img src="../logo/logo.png" alt=""></span>
+          <span class="brand-wordmark"><img src="../logo/studyq-wordmark.svg" alt="StudyQ"></span>
+        </a>
+        <div class="header-actions">
+          <a href="../index.html" class="back-link"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"></path></svg><span>Back to home</span></a>
+          <div class="language-switcher language-picker" id="language-picker">
+            <button class="language-trigger" id="language-trigger" type="button" aria-haspopup="menu" aria-controls="language-menu" aria-expanded="false" aria-label="Language: English">
+              <img class="language-flag" src="../assets/flag-england.svg" alt="">
+              <span id="language-current">English</span>
+              <svg class="chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>
+            </button>
+            <div class="language-menu" id="language-menu" role="menu" aria-label="Choose language" hidden>
+              <button class="language-option" type="button" role="menuitemradio" aria-checked="true" data-language="en"><img class="language-flag" src="../assets/flag-england.svg" alt=""><span>English</span></button>
+              <button class="language-option" type="button" role="menuitemradio" aria-checked="false" data-language="nl"><img class="language-flag" src="../assets/flag-netherlands.svg" alt=""><span>Dutch</span></button>
+            </div>
+            <select id="language-select" class="language-sync-select" aria-label="Language" tabindex="-1" aria-hidden="true"><option value="en">English</option><option value="nl">Dutch</option></select>
+          </div>
+        </div>
+      </header>
+
+      <main class="hero">
+        <header class="page-heading">
+          <h1>StudyQ Airways</h1>
+          <p>Choose your flight. Start studying. Enjoy the journey.</p>
+        </header>
+
+        <!-- Reference: Top tab strip above the panel -->
+        <div class="tabs" role="tablist" data-active-tab="book" aria-label="Booking type">
+          <button class="tab-btn active" type="button" role="tab" aria-selected="true" data-booking-tab="book" id="tab-book">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.8 19.2 16 11l3.5-3.5a2.1 2.1 0 0 0-3-3L13 8 4.8 6.2a1 1 0 0 0-1 1.6l5.2 4-2 3H4l-1 2 4 1 1 4 2-1v-3l3-2 4 5.2a1 1 0 0 0 1.6-1z"/></svg>
+            Book a flight
+          </button>
+          <button class="tab-btn" type="button" role="tab" aria-selected="false" data-booking-tab="flights" id="tab-flights">
+            My flights
+          </button>
+        </div>
+
+        <form class="booking-panel tabbed" id="flight-search" novalidate>
+          <!-- Row 1: Small Pills (Departure pref / Flight type) -->
+          <div class="form-options">
+            <div class="custom-select option-select" data-select="departure">
+              <button type="button" class="glass-trigger compact-trigger" aria-haspopup="listbox" aria-expanded="false">
+                <span class="selected-value">Any suitable flight</span>
+                <span class="caret" aria-hidden="true"></span>
+              </button>
+              <div class="glass-menu option-menu" role="listbox" aria-label="Departure preference"></div>
+            </div>
+            <div class="custom-select option-select" data-select="flightType">
+              <button type="button" class="glass-trigger compact-trigger" aria-haspopup="listbox" aria-expanded="false">
+                <span class="selected-value">Any flight</span>
+                <span class="caret" aria-hidden="true"></span>
+              </button>
+              <div class="glass-menu option-menu" role="listbox" aria-label="Flight preference"></div>
+            </div>
+          </div>
+
+          <!-- Row 2: Main Fields (From / swap / To / Duration / Flight Type) -->
+          <div class="field-row">
+            <div class="custom-select field-select" data-select="origin">
+              <button type="button" class="glass-trigger airport-trigger" aria-haspopup="listbox" aria-expanded="false">
+                <span class="trigger-copy">
+                  <span class="trigger-label">From</span>
+                  <span class="airport-line">
+                    <span class="trigger-value selected-city">Choose airport</span>
+                    <span class="trigger-code selected-code"></span>
+                  </span>
+                </span>
+                <span class="caret" aria-hidden="true"></span>
+              </button>
+              <div class="glass-menu airport-menu" role="listbox" aria-label="Choose origin airport">
+                <input class="menu-search" type="search" placeholder="Search city or airport" aria-label="Search origin airport">
+                <div class="options"></div>
+              </div>
+            </div>
+
+            <button type="button" class="swap-button" id="swap-airports" aria-label="Swap origin and destination" title="Swap airports">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg>
+            </button>
+
+            <div class="custom-select field-select" data-select="destination">
+              <button type="button" class="glass-trigger airport-trigger" aria-haspopup="listbox" aria-expanded="false">
+                <span class="trigger-copy">
+                  <span class="trigger-label">To</span>
+                  <span class="airport-line">
+                    <span class="trigger-value selected-city">Choose airport</span>
+                    <span class="trigger-code selected-code"></span>
+                  </span>
+                </span>
+                <span class="caret" aria-hidden="true"></span>
+              </button>
+              <div class="glass-menu airport-menu" role="listbox" aria-label="Choose destination airport">
+                <input class="menu-search" type="search" placeholder="Search city or airport" aria-label="Search destination airport">
+                <div class="options"></div>
+              </div>
+            </div>
+
+            <div class="custom-select field-select" data-select="duration">
+              <button type="button" class="glass-trigger" aria-haspopup="listbox" aria-expanded="false">
+                <span class="trigger-copy">
+                  <span class="trigger-label">Study duration</span>
+                  <span class="trigger-value selected-value">1 hour</span>
+                </span>
+                <span class="caret" aria-hidden="true"></span>
+              </button>
+              <div class="glass-menu" role="listbox" aria-label="Preferred study duration"></div>
+            </div>
+
+            <div class="custom-select field-select" data-select="flightClass">
+              <button type="button" class="glass-trigger" aria-haspopup="listbox" aria-expanded="false">
+                <span class="trigger-copy">
+                  <span class="trigger-label">Flight class</span>
+                  <span class="trigger-value selected-value">Economy</span>
+                </span>
+                <span class="caret" aria-hidden="true"></span>
+              </button>
+              <div class="glass-menu" role="listbox" aria-label="Flight class"></div>
+            </div>
+          </div>
+
+          <!-- Row 3: Actions & Status -->
+          <div class="form-bottom">
+            <div class="actions">
+              <button type="reset" class="ghost-button" id="reset-button">Reset</button>
+              <button class="search-button" type="submit">Find my flight</button>
+            </div>
+
+            <p class="form-status" id="search-status" role="status" aria-live="polite"></p>
+          </div>
+        </form>
+      </main>
+    </div>
+  </div>
+
+  <script src="./airways-data.js"></script>
+  <script>
+  (()=>{
+    const airports=window.StudyQAirways.airports;
+    const values=window.StudyQAirways.options;
+    const query=new URLSearchParams(location.search);
+    const selectedAirport=key=>airports.some(airport=>airport.code===query.get(key))?query.get(key):null;
+    const selectedOption=(key,fallback)=>values[key].some(([value])=>value===query.get(key))?query.get(key):fallback;
+
+    const state={
+      origin:selectedAirport('origin'), destination:selectedAirport('destination'),
+      duration:selectedOption('duration','60'),
+      departure:selectedOption('departure','any'),
+      flightType:selectedOption('flightType','any'),
+      flightClass:selectedOption('flightClass','economy')
+    };
+    if(state.origin===state.destination) state.destination=null;
+
+    const widgets=[...document.querySelectorAll('.custom-select')];
+    const closeTokens=new WeakMap();
+
+    const bookingTabs=[...document.querySelectorAll('[data-booking-tab]')];
+    bookingTabs.forEach(tab=>tab.addEventListener('click',()=>{
+      bookingTabs.forEach(item=>{
+        const active=item===tab;
+        item.classList.toggle('active',active);
+        item.setAttribute('aria-selected',String(active));
+      });
+      document.querySelector('.tabs').dataset.activeTab=tab.dataset.bookingTab;
+      const status=document.getElementById('search-status');
+      if(tab.dataset.bookingTab==='flights'){
+        status.dataset.state='info';
+        status.textContent='Your saved flights will appear here.';
+      } else {
+        status.removeAttribute('data-state');
+        status.textContent='';
+      }
+    }));
+
+    function choose(widget,value,label,code=''){
+      const key=widget.dataset.select;
+      if(key in state) state[key]=value;
+      widget.dataset.value=value;
+      const text=widget.querySelector('.selected-value');
+      if(text) text.textContent=label;
+      if(widget.matches('[data-select="origin"],[data-select="destination"]')){
+        widget.querySelector('.selected-city').textContent=label;
+        widget.querySelector('.selected-code').textContent=code;
+      }
+      widget.querySelectorAll('[role=option]').forEach(o=>o.setAttribute('aria-selected',String(o.dataset.value===value)));
+      widget.querySelector('.glass-trigger').setAttribute(
+        'aria-label',
+        `${widget.querySelector('.glass-menu').getAttribute('aria-label')}: ${label}${code?' '+code:''}`
+      );
+    }
+
+    function option(label,value,selected,detail){
+      const b=document.createElement('button');
+      b.type='button';b.className='menu-option';
+      b.setAttribute('role','option');b.dataset.value=value;
+      b.setAttribute('aria-selected',String(selected));
+      b.innerHTML=`<span>${label}${detail?`<small>${detail}</small>`:''}</span><span class="check" aria-hidden="true">✓</span>`;
+      return b;
+    }
+
+    widgets.forEach(widget=>{
+      const key=widget.dataset.select;
+      const menu=widget.querySelector('.glass-menu');
+      const trigger=widget.querySelector('.glass-trigger');
+
+      if(key==='origin'||key==='destination'){
+        const target=menu.querySelector('.options');
+        const render=term=>{
+          target.replaceChildren();
+          const q=term.trim().toLowerCase();
+          const found=airports.filter(a=>(a.city+' '+a.code+' '+a.name).toLowerCase().includes(q));
+          if(!found.length){
+            const empty=document.createElement('div');
+            empty.className='empty-option';empty.textContent='No matching airports';
+            target.append(empty);
+          }
+          found.forEach(a=>target.append(option(`${a.city} · ${a.code}`,a.code,state[key]===a.code,a.name)));
+        };
+        render('');
+        menu.querySelector('input').addEventListener('input',e=>render(e.target.value));
+        target.addEventListener('click',e=>{
+          const b=e.target.closest('[role=option]');if(!b)return;
+          const airport=airports.find(a=>a.code===b.dataset.value);
+          choose(widget,airport.code,airport.city,airport.code);
+          close(widget);focusElement(trigger);
+        });
+        menu.querySelector('input').addEventListener('keydown',e=>moveKey(e,target));
+      } else {
+        const entries=values[key]||[];
+        entries.forEach(([v,label])=>menu.append(option(label,v,state[key]===v)));
+        menu.addEventListener('click',e=>{
+          const b=e.target.closest('[role=option]');if(!b)return;
+          choose(widget,b.dataset.value,b.querySelector('span').textContent.trim());
+          close(widget);focusElement(trigger);
+        });
+      }
+
+      trigger.addEventListener('click',()=>widget.classList.contains('open')?close(widget):open(widget));
+      trigger.addEventListener('keydown',e=>{
+        if(['ArrowDown','Enter',' '].includes(e.key)){
+          e.preventDefault();open(widget);
+          const focusable=menu.querySelector('input')||menu.querySelector('[role=option]');
+          focusElement(focusable,widget);
+        }
+      });
+    });
+
+    [['origin',state.origin],['destination',state.destination]].forEach(([key,code])=>{
+      if(!code)return;
+      const airport=airports.find(item=>item.code===code);
+      choose(document.querySelector(`[data-select="${key}"]`),airport.code,airport.city,airport.code);
+    });
+    ['duration','departure','flightType','flightClass'].forEach(key=>{
+      const option=values[key].find(([value])=>value===state[key]);
+      if(option)choose(document.querySelector(`[data-select="${key}"]`),option[0],option[1]);
+    });
+
+    function positionMenu(widget){
+      const menu=widget.querySelector('.glass-menu');
+      const trigger=widget.querySelector('.glass-trigger');
+      const rect=trigger.getBoundingClientRect();
+      const viewport=window.visualViewport;
+      const viewportTop=viewport?.offsetTop||0;
+      const viewportHeight=viewport?.height||window.innerHeight;
+      const viewportLeft=viewport?.offsetLeft||0;
+      const viewportWidth=viewport?.width||window.innerWidth;
+      const widgetRect=widget.getBoundingClientRect();
+      const minWidth=menu.classList.contains('airport-menu')?320:220;
+      const widthLimit=Math.max(0,viewportWidth-16);
+      const width=Math.min(Math.max(menu.offsetWidth,Math.min(minWidth,widthLimit)),widthLimit);
+      const left=Math.min(Math.max(rect.left,viewportLeft+8),viewportLeft+viewportWidth-width-8);
+
+      menu.style.width=`${width}px`;
+      menu.style.minWidth=`${Math.min(minWidth,widthLimit)}px`;
+      menu.style.left=`${left-widgetRect.left}px`;
+      menu.style.right='auto';
+
+      const gap=9;
+      const availableBelow=Math.max(0,viewportTop+viewportHeight-rect.bottom-gap);
+      const availableAbove=Math.max(0,rect.top-viewportTop-gap);
+      const menuLimit=Math.min(350,viewportHeight*.55);
+      const naturalHeight=Math.min(menu.scrollHeight,menuLimit);
+      const opensUp=naturalHeight>availableBelow&&availableAbove>availableBelow;
+      const available=opensUp?availableAbove:availableBelow;
+
+      widget.classList.toggle('opens-up',opensUp);
+      menu.style.maxHeight=`${Math.min(menuLimit,available)}px`;
+    }
+
+    function positionOpenMenus(){
+      widgets.filter(widget=>widget.classList.contains('open')).forEach(positionMenu);
+    }
+
+    function focusElement(element,onlyWhileOpen){
+      window.requestAnimationFrame(()=>{
+        if(element&&(!onlyWhileOpen||onlyWhileOpen.classList.contains('open'))) {
+          element.focus({preventScroll:true});
+        }
+      });
+    }
+
+    function open(widget){
+      widgets.forEach(close);
+      closeTokens.delete(widget);
+      widget.classList.remove('closing','opens-up');
+      widget.classList.add('open');
+      widget.querySelector('.glass-trigger').setAttribute('aria-expanded','true');
+      positionMenu(widget);
+      if(widget.querySelector('input')){
+        const input=widget.querySelector('input');
+        input.value='';
+        input.dispatchEvent(new Event('input'));
+        focusElement(input,widget);
+      } else {
+        focusElement(widget.querySelector('[role=option][aria-selected="true"]'),widget);
+      }
+    }
+    function close(widget){
+      if(!widget.classList.contains('open'))return;
+      const menu=widget.querySelector('.glass-menu');
+      widget.classList.remove('open');
+      widget.classList.add('closing');
+      widget.querySelector('.glass-trigger').setAttribute('aria-expanded','false');
+      const token={};
+      closeTokens.set(widget,token);
+      let closeTimer;
+      const finishClose=event=>{
+        if(event&&(event.target!==menu||event.propertyName!=='transform'))return;
+        menu.removeEventListener('transitionend',finishClose);
+        window.clearTimeout(closeTimer);
+        if(closeTokens.get(widget)!==token)return;
+        closeTokens.delete(widget);
+        if(widget.classList.contains('open'))return;
+        widget.classList.remove('closing','opens-up');
+        menu.style.maxHeight='';
+        menu.style.width='';
+        menu.style.minWidth='';
+        menu.style.left='';
+        menu.style.right='';
+      };
+      menu.addEventListener('transitionend',finishClose);
+      closeTimer=window.setTimeout(()=>finishClose(),260);
+    }
+    function moveKey(e,container){
+      if(!['ArrowDown','ArrowUp'].includes(e.key))return;
+      e.preventDefault();
+      const opts=[...container.querySelectorAll('[role=option]')];
+      if(!opts.length)return;
+      const i=opts.indexOf(document.activeElement);
+      opts[(i+(e.key==='ArrowDown'?1:-1)+opts.length)%opts.length].focus();
+    }
+
+    document.addEventListener('click',e=>{if(!e.target.closest('.custom-select'))widgets.forEach(close)});
+    window.addEventListener('resize',positionOpenMenus);
+    window.addEventListener('scroll',positionOpenMenus,{passive:true});
+    window.visualViewport?.addEventListener('resize',positionOpenMenus);
+    document.addEventListener('keydown',e=>{
+      if(e.key==='Escape')widgets.forEach(w=>{
+        if(w.classList.contains('open')){close(w);focusElement(w.querySelector('.glass-trigger'))}
+      });
+      if(e.key==='ArrowDown'||e.key==='ArrowUp'){
+        const option=e.target.closest('[role=option]');
+        if(option){
+          e.preventDefault();
+          const list=[...option.parentElement.querySelectorAll('[role=option]')];
+          const i=list.indexOf(option);
+          list[(i+(e.key==='ArrowDown'?1:-1)+list.length)%list.length]?.focus();
+        }
+      }
+    });
+
+    document.getElementById('swap-airports').addEventListener('click',()=>{
+      [state.origin,state.destination]=[state.destination,state.origin];
+      [['origin',state.origin],['destination',state.destination]].forEach(([key,code])=>{
+        if(!code)return;
+        const a=airports.find(x=>x.code===code);
+        choose(document.querySelector(`[data-select="${key}"]`),a.code,a.city,a.code);
+      });
+    });
+
+    document.getElementById('flight-search').addEventListener('reset',()=>{
+      setTimeout(()=>{
+        history.replaceState(null,'',location.pathname);
+        state.origin=null;state.destination=null;
+        state.duration='60';state.departure='any';state.flightType='any';state.flightClass='economy';
+
+        [['origin','From'],['destination','To']].forEach(([k,label])=>{
+          const w=document.querySelector(`[data-select="${k}"]`);
+          w.querySelector('.selected-city').textContent='Choose airport';
+          w.querySelector('.selected-code').textContent='';
+          w.dataset.value='';
+          w.querySelectorAll('[role=option]').forEach(o=>o.setAttribute('aria-selected','false'));
+        });
+        
+        choose(document.querySelector('[data-select="duration"]'),'60','1 hour');
+        choose(document.querySelector('[data-select="departure"]'),'any','Any suitable flight');
+        choose(document.querySelector('[data-select="flightType"]'),'any','Any flight');
+        choose(document.querySelector('[data-select="flightClass"]'),'economy','Economy');
+
+        const status=document.getElementById('search-status');
+        status.dataset.state='info';status.textContent='Preferences reset.';
+      },0);
+    });
+
+    document.getElementById('flight-search').addEventListener('submit',e=>{
+      e.preventDefault();
+      const status=document.getElementById('search-status');
+
+      if(!state.origin||!state.destination){
+        status.dataset.state='error';
+        status.textContent='Choose an origin and destination to continue.';
+        const key=state.origin?'destination':'origin';
+        const w=document.querySelector(`[data-select="${key}"]`);
+        open(w);focusElement(w.querySelector('input'),w);
+        return;
+      }
+      if(state.origin===state.destination){
+        status.dataset.state='error';
+        status.textContent='Choose two different airports for your journey.';
+        const destination=document.querySelector('[data-select="destination"]');
+        open(destination);
+        focusElement(destination.querySelector('input'),destination);
+        return;
+      }
+
+      status.dataset.state='info';
+      const params=new URLSearchParams({
+        origin:state.origin,
+        destination:state.destination,
+        duration:state.duration,
+        departure:state.departure,
+        flightType:state.flightType,
+        flightClass:state.flightClass
+      });
+      location.assign(`results/index.html?${params}`);
+    });
+
+    const flightDecoration=document.querySelector('.flight-decoration');
+    if(flightDecoration&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches){
+      const pointOnEdge=(edge,width,height,planeWidth,planeHeight)=>{
+        if(edge===0)return {x:Math.random()*width,y:-planeHeight};
+        if(edge===1)return {x:width+planeWidth,y:Math.random()*height};
+        if(edge===2)return {x:Math.random()*width,y:height+planeHeight};
+        return {x:-planeWidth,y:Math.random()*height};
+      };
+      const scheduleFlight=delay=>window.setTimeout(()=>{
+        const duration=14+Math.random()*7;
+        const width=window.innerWidth;
+        const height=window.innerHeight;
+        const planeWidth=flightDecoration.offsetWidth||260;
+        const planeHeight=flightDecoration.offsetHeight||40;
+        const startEdge=Math.floor(Math.random()*4);
+        const endEdge=(startEdge+2)%4;
+        const start=pointOnEdge(startEdge,width,height,planeWidth,planeHeight);
+        const end=pointOnEdge(endEdge,width,height,planeWidth,planeHeight);
+        const angle=Math.atan2(end.y-start.y,end.x-start.x)*180/Math.PI;
+        flightDecoration.style.setProperty('--flight-start-x',`${start.x}px`);
+        flightDecoration.style.setProperty('--flight-start-y',`${start.y}px`);
+        flightDecoration.style.setProperty('--flight-end-x',`${end.x}px`);
+        flightDecoration.style.setProperty('--flight-end-y',`${end.y}px`);
+        flightDecoration.style.setProperty('--flight-angle',`${angle}deg`);
+        flightDecoration.style.setProperty('--flight-duration',`${duration}s`);
+        flightDecoration.classList.remove('is-flying');
+        void flightDecoration.offsetWidth;
+        flightDecoration.classList.add('is-flying');
+        window.setTimeout(()=>{
+          flightDecoration.classList.remove('is-flying');
+          scheduleFlight(12000+Math.random()*20000);
+        },duration*1000);
+      },delay);
+      scheduleFlight(2500+Math.random()*5000);
+    }
+  })();
+  </script>
+</body>
+</html>

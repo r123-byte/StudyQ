@@ -1,0 +1,300 @@
+/* Airways reuses the Grade Calculator's glass materials across booking and results. */
+@keyframes headlineRise {
+  0% { opacity: 0; transform: translateY(30px) scale(.98); filter: blur(5px); }
+  60% { opacity: 1; filter: blur(0); }
+  100% { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); }
+}
+@keyframes textGlowPulse {
+  0%, 100% { text-shadow: 0 0 12px rgba(140,190,245,.12), 0 0 4px rgba(30,95,167,.04); }
+  50% { text-shadow: 0 0 24px rgba(120,180,255,.35), 0 0 10px rgba(30,95,167,.12); }
+}
+@keyframes borderGlowPulse {
+  0%, 100% { box-shadow: 0 0 0 2px rgba(190,220,255,.12), 0 0 0 6px rgba(140,190,245,.03), 0 0 28px -10px rgba(140,190,255,.18); }
+  50% { box-shadow: 0 0 0 2px rgba(190,220,255,.3), 0 0 0 8px rgba(140,190,245,.08), 0 0 46px -8px rgba(120,180,255,.4); }
+}
+@keyframes fadeUp { 0% { opacity: 0; transform: translateY(20px); } 100% { opacity: 1; transform: translateY(0); } }
+@keyframes flightPass {
+  0%, 8% { opacity:0; transform:translate3d(var(--flight-start-x),var(--flight-start-y),0) rotate(var(--flight-angle)); }
+  12% { opacity:.62; }
+  88% { opacity:.5; transform:translate3d(var(--flight-end-x),var(--flight-end-y),0) rotate(var(--flight-angle)); }
+  100% { opacity:0; transform:translate3d(var(--flight-end-x),var(--flight-end-y),0) rotate(var(--flight-angle)); }
+}
+.liquid-glass-filter { position:absolute; width:0; height:0; overflow:hidden; }
+
+* { box-sizing:border-box; }
+html, body { min-height:100%; margin:0; padding:0; color:#0d1b2a; font-family:'Sofia Pro',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif !important; -webkit-font-smoothing:antialiased; }
+body, body * { font-family:'Sofia Pro',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif !important; }
+body {
+  min-height:100vh; overflow-x:hidden; position:relative; display:flex; align-items:center; justify-content:center; padding:3rem 1.5rem !important; padding-left:calc(var(--site-sidebar-width,256px) + 1.5rem) !important; line-height:1.6;
+  background-color:#eaf2fb !important;
+}
+body::before { content:""; display:block !important; position:fixed !important; inset:0 !important; z-index:0; pointer-events:none; background:linear-gradient(118deg,rgba(7,31,67,.62),rgba(14,63,117,.42) 52%,rgba(29,91,150,.3)),linear-gradient(180deg,rgba(16,54,102,.1),rgba(5,28,64,.28)),url('../assets/airways.jpg') center / cover no-repeat !important; }
+.flight-decoration { position:fixed; z-index:0; top:0; left:0; width:clamp(150px,22vw,260px); height:40px; color:rgba(238,247,255,.88); opacity:0; visibility:hidden; pointer-events:none; filter:drop-shadow(0 2px 6px rgba(9,43,86,.32)); }
+.flight-decoration.is-flying { visibility:visible; animation:flightPass var(--flight-duration,17s) linear both; }
+.flight-trail { position:absolute; top:50%; left:0; width:calc(100% - 38px); height:2px; border-radius:999px; background:linear-gradient(90deg,transparent,rgba(195,225,255,.36) 45%,rgba(255,255,255,.78)); box-shadow:0 0 9px rgba(190,224,255,.5); transform:translateY(-50%); }
+.flight-decoration svg { position:absolute; top:50%; right:0; display:block; width:34px; height:34px; fill:currentColor; transform:translateY(-50%); }
+.shell { width:100%; max-width:none; margin:0 auto; position:relative; z-index:1; }
+.page { width:100%; max-width:none; margin:0 0 2rem; padding:4rem 2.5rem 3rem; position:relative; isolation:isolate; border:1px solid rgba(255,255,255,.96); border-radius:3rem; background:radial-gradient(120% 54% at 0% 0%,rgba(255,255,255,.58),transparent 62%),radial-gradient(90% 70% at 100% 100%,rgba(215,230,250,.28),transparent 68%),linear-gradient(138deg,rgba(255,255,255,.3),rgba(249,251,254,.18) 48%,rgba(239,245,252,.28)); box-shadow:inset 0 1px 1px #fff,inset 0 -1px 1px rgba(255,255,255,.68),inset 0 0 0 1px rgba(255,255,255,.3),0 30px 76px -30px rgba(39,61,91,.22),0 0 0 1px rgba(91,145,207,.14); -webkit-backdrop-filter:blur(14px) saturate(175%); backdrop-filter:blur(14px) saturate(175%); animation:borderGlowPulse 8s ease-in-out infinite; contain:layout style; }
+.top-bar { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; margin-bottom:3.5rem; padding-bottom:2rem; border-bottom:1px solid rgba(190,218,248,.5); box-shadow:0 10px 20px -18px rgba(30,95,167,.15); animation:fadeUp .6s ease both; }
+.top-bar .brand { display:flex; align-items:center; gap:.75rem; color:#0d1b2a; text-decoration:none; font-size:1.4rem; font-weight:800; letter-spacing:-.03em; animation:textGlowPulse 8s ease-in-out infinite; transition:transform .4s cubic-bezier(.34,1.56,.64,1); }
+.top-bar .brand-icon { display:flex; align-items:center; justify-content:center; flex:0 0 42px; width:42px; height:42px; border:1px solid rgba(255,255,255,.3); border-radius:13px; background:#1e5fa7; box-shadow:0 0 0 2px rgba(190,220,255,.4),0 0 0 5px rgba(140,190,245,.12),0 10px 18px -8px rgba(30,95,167,.45),0 0 26px -4px rgba(120,180,255,.5); animation:borderGlowPulse 6s ease-in-out infinite; transition:transform .4s cubic-bezier(.34,1.56,.64,1); }
+.top-bar .brand-icon img { display:block; width:100%; height:100%; object-fit:contain; transform:scale(2.15); }
+.top-bar .brand-wordmark { display:inline-flex; align-items:center; line-height:0; }
+.top-bar .brand-wordmark img { display:block; width:108px; height:auto; object-fit:contain; }
+.header-actions { display:flex; align-items:center; justify-content:flex-end; gap:.75rem; flex-wrap:wrap; }
+.top-bar .brand:hover { transform:scale(1.05); }
+.top-bar .brand-icon img { transform:scale(2.15); }
+.back-link { display:inline-flex; align-items:center; gap:.5rem; padding:.55rem 1rem .55rem .85rem; border:1px solid rgba(255,255,255,.9); border-radius:999px; background-color:rgba(255,255,255,.52); background-image:linear-gradient(145deg,rgba(255,255,255,.86),rgba(235,243,253,.56)); box-shadow:inset 0 1px 1px rgba(255,255,255,.95),0 8px 20px -14px rgba(37,91,158,.42); -webkit-backdrop-filter:url(#calculator-glass-distortion) blur(14px) saturate(170%); backdrop-filter:url(#calculator-glass-distortion) blur(14px) saturate(170%); color:#334155; font-size:.9rem; font-weight:600; text-decoration:none; transition:transform .42s cubic-bezier(.16,1,.3,1),box-shadow .42s cubic-bezier(.16,1,.3,1),background-color .42s cubic-bezier(.16,1,.3,1),border-color .42s cubic-bezier(.16,1,.3,1); }
+.back-link:hover { background-color:rgba(255,255,255,.78); border-color:#fff; transform:translateY(-1px); box-shadow:inset 0 1px 1px #fff,0 10px 20px -14px rgba(37,91,158,.38); }
+.back-link:focus-visible { outline:2px solid #1e5fa7; outline-offset:3px; }
+.back-link svg { width:16px; height:16px; stroke-width:2.4; }
+.header-actions .language-switcher { gap:.65rem; padding:.7rem 1rem; border:1px solid rgba(255,255,255,.9); border-radius:40px; background-color:rgba(255,255,255,.52); background-image:linear-gradient(145deg,rgba(255,255,255,.86),rgba(235,243,253,.56)); color:#1e5fa7; box-shadow:inset 0 1px 1px rgba(255,255,255,.95),0 8px 20px -14px rgba(37,91,158,.42); -webkit-backdrop-filter:url(#calculator-glass-distortion) blur(14px) saturate(170%); backdrop-filter:url(#calculator-glass-distortion) blur(14px) saturate(170%); animation:borderGlowPulse 8s ease-in-out infinite; transition:transform .42s cubic-bezier(.16,1,.3,1),box-shadow .42s cubic-bezier(.16,1,.3,1),border-color .42s cubic-bezier(.16,1,.3,1); }
+.workspace-status { display:inline-flex; align-items:center; gap:.55rem; color:#4a6a86; font-size:.85rem; font-weight:600; }
+.workspace-status>span:first-child { width:8px; height:8px; border-radius:50%; background:#72947a; box-shadow:0 0 0 3px rgba(114,148,122,.14); }
+.hero { width:100%; margin:0 auto 3rem; padding:0; animation:fadeUp .7s .1s ease both; text-align:center; }
+.page-heading { margin:0 auto 2rem; text-align:center; }
+.page-heading h1 { margin:0 0 .5rem; color:#0d1b2a; font-size:2.8rem; font-weight:800; letter-spacing:-.04em; animation:headlineRise 1s cubic-bezier(.22,1,.36,1) both, textGlowPulse 10s ease-in-out infinite; }
+.page-heading p { margin:0; color:#4a6a86; font-size:1.1rem; }
+
+/* Grade Calculator segmented selector copied from its final glass layer. */
+.tabs {
+  display: inline-flex !important;
+  width: 100% !important;
+  position: relative !important;
+  overflow: hidden !important;
+  animation: none !important;
+  gap: 0 !important;
+  margin: 0 0 1.5rem !important;
+  padding: .38rem !important;
+  background: linear-gradient(145deg, rgba(224, 239, 255, .66), rgba(238, 247, 255, .46)) !important;
+  border: 1px solid rgba(255,255,255,.88) !important;
+  border-radius: 999px !important;
+  box-shadow: inset 0 1px 2px rgba(255,255,255,.96), inset 0 -1px 1px rgba(164,205,250,.28), 0 12px 28px -18px rgba(32,92,160,.32), 0 0 0 1px rgba(61,139,218,.24), 0 0 0 3px rgba(83,155,228,.12), 0 0 28px -8px rgba(76,151,229,.3) !important;
+  -webkit-backdrop-filter: url(#calculator-glass-distortion) blur(24px) saturate(190%);
+  backdrop-filter: url(#calculator-glass-distortion) blur(24px) saturate(190%);
+}
+.tabs:hover {
+  border-color: rgba(255,255,255,.92) !important;
+  box-shadow: inset 0 1px 2px rgba(255,255,255,.96), inset 0 -1px 1px rgba(164,205,250,.28), 0 12px 28px -18px rgba(32,92,160,.32), 0 0 0 1px rgba(61,139,218,.24), 0 0 0 3px rgba(83,155,228,.12), 0 0 28px -8px rgba(76,151,229,.3) !important;
+  animation: none !important;
+  transition: none !important;
+}
+.tabs::before {
+  content: "";
+  position: absolute;
+  z-index: 0;
+  left: .38rem;
+  top: .38rem;
+  bottom: .38rem;
+  width: calc((100% - .76rem) / 2);
+  border: 1px solid rgba(255,255,255,.96);
+  border-radius: 999px;
+  background: radial-gradient(120% 150% at 18% 0%, rgba(255,255,255,.96), transparent 58%), linear-gradient(145deg, rgba(230,244,255,.92), rgba(165,205,247,.76));
+  -webkit-backdrop-filter: url(#calculator-glass-distortion) blur(20px) saturate(205%);
+  backdrop-filter: url(#calculator-glass-distortion) blur(20px) saturate(205%);
+  box-shadow: inset 0 1px 1px rgba(255,255,255,.99), inset 0 0 22px rgba(125,183,239,.3), 0 6px 16px -8px rgba(34,89,150,.46), 0 0 0 1px rgba(74,145,215,.32), 0 0 26px -6px rgba(78,151,224,.48);
+  pointer-events: none;
+  animation: none !important;
+  transition: transform 320ms cubic-bezier(.2,.8,.2,1) !important;
+  will-change: transform;
+}
+.tabs::after {
+  content: "";
+  position: absolute;
+  z-index: 0;
+  inset: 1px;
+  border-radius: inherit;
+  background: linear-gradient(180deg, rgba(255,255,255,.28), transparent 58%);
+  pointer-events: none;
+}
+.tabs[data-active-tab="flights"]::before { transform: translateX(100%); }
+.tabs .tab-btn {
+  position: relative !important;
+  z-index: 1 !important;
+  display: inline-flex !important;
+  flex: 1 1 0 !important;
+  min-width: 0 !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: .5rem !important;
+  padding: .65rem 1rem !important;
+  animation: none !important;
+  border: 1px solid transparent !important;
+  border-radius: 999px !important;
+  background: transparent !important;
+  color: #475569 !important;
+  font-family: inherit !important;
+  font-size: .9rem !important;
+  font-weight: 600 !important;
+  letter-spacing: -.01em !important;
+  line-height: 1.6 !important;
+  cursor: pointer !important;
+  transition: color .18s ease !important;
+}
+.tabs .tab-btn svg { display:block !important; flex:0 0 20px !important; width:20px !important; height:20px !important; stroke-width:2.4 !important; }
+.tabs .tab-btn:hover { color:#475569 !important; background:transparent !important; box-shadow:none !important; transform:none !important; }
+.tabs .tab-btn:not(.active):hover { color:#174f87 !important; }
+.tabs .tab-btn.active { color:#174f87 !important; background:transparent !important; border-color:transparent !important; box-shadow:none !important; }
+.tabs .tab-btn.active svg { color:currentColor !important; stroke:currentColor !important; }
+.tabs .tab-btn:focus-visible { outline:2px solid #1e5fa7 !important; outline-offset:2px !important; }
+@media (max-width:650px) {
+  .tabs { overflow:hidden !important; }
+  .tabs { flex-direction:column !important; }
+  .tabs::before { top:.38rem; bottom:auto; width:calc(100% - .76rem); height:calc((100% - .76rem) / 2); }
+  .tabs[data-active-tab="flights"]::before { transform:translateY(100%); }
+}
+@media (prefers-reduced-motion: reduce) { .tabs::before { transition:none !important; } }
+
+/* Calculator's page-local glass surface, scoped to Airways' form panel. */
+.booking-panel { position:relative; isolation:isolate; padding:2rem; border:1px solid rgba(255,255,255,.96); border-radius:2rem; background:radial-gradient(120% 54% at 0% 0%,rgba(255,255,255,.96),transparent 62%),radial-gradient(90% 70% at 100% 100%,rgba(215,230,250,.52),transparent 68%),linear-gradient(138deg,rgba(255,255,255,.72),rgba(249,251,254,.58) 48%,rgba(239,245,252,.68)); box-shadow:inset 0 1px 1px #fff,inset 0 -1px 1px rgba(255,255,255,.68),inset 0 0 0 1px rgba(255,255,255,.3),0 30px 76px -30px rgba(39,61,91,.22),0 0 0 1px rgba(91,145,207,.14); -webkit-backdrop-filter:blur(26px) saturate(185%); backdrop-filter:blur(26px) saturate(185%); }
+
+.form-options { display:flex; flex-wrap:wrap; gap:.85rem; margin-bottom:1.5rem; }
+.custom-select { position:relative; min-width:0; }
+.option-select { z-index:10; }
+.field-select { z-index:5; }
+.custom-select.open { z-index:50; }
+.custom-select.closing { z-index:40; }
+.glass-trigger { width:100%; min-height:64px; display:flex; align-items:center; justify-content:space-between; gap:12px; padding:.7rem .9rem; border:1px solid rgba(100,125,153,.3); border-radius:.85rem; background:rgba(255,255,255,.86); box-shadow:inset 0 1px 0 rgba(255,255,255,.95),0 1px 3px rgba(15,35,60,.06); color:#0b1c2c; font:600 1.05rem 'Sofia Pro',sans-serif; text-align:left; cursor:pointer; transition:border-color .18s ease,background-color .18s ease,box-shadow .18s ease,transform .18s ease; }
+.glass-trigger:hover,.custom-select.open .glass-trigger { border-color:#6f9bd0; background-color:#fff; box-shadow:0 0 0 3px rgba(74,120,176,.1),0 3px 8px rgba(15,35,60,.06); }
+.glass-trigger:focus-visible,.menu-search:focus-visible { outline:2px solid #1e5fa7; outline-offset:3px; }
+.compact-trigger { width:auto; min-width:160px; min-height:46px; padding:0 1rem; border-radius:50px; font-size:.95rem; }
+.trigger-copy { display:grid; gap:2px; min-width:0; }
+.trigger-label { padding-left:.35rem; color:#6b8aa8; font-size:.7rem; font-weight:700; letter-spacing:.08em; text-transform:uppercase; }
+.trigger-value { overflow:hidden; color:#0b1c2c; font-size:1.05rem; font-weight:600; text-overflow:ellipsis; white-space:nowrap; }
+.trigger-code { margin-left:6px; color:#6b8aa8; font-size:.88rem; }
+.caret { width:10px; height:10px; flex:0 0 10px; margin-top:-4px; border-right:2px solid #56708e; border-bottom:2px solid #56708e; transform:rotate(45deg); transition:transform .2s ease; }
+.custom-select.open .caret { margin-top:4px; transform:rotate(225deg); }
+.airport-line { display:flex; align-items:center; min-width:0; }
+.airport-line .trigger-value { max-width:calc(100% - 55px); }
+.field-row { display:grid; grid-template-columns:minmax(0,1.1fr) 44px minmax(0,1.1fr) minmax(0,1fr) minmax(0,1fr); gap:12px; align-items:center; }
+.swap-button { width:44px; height:44px; display:flex; align-items:center; justify-content:center; border:1px solid rgba(100,125,153,.3); border-radius:.8rem; background:rgba(255,255,255,.86); color:#1e5fa7; cursor:pointer; box-shadow:0 1px 3px rgba(15,35,60,.06); transition:transform .18s ease,border-color .18s ease,box-shadow .18s ease,background-color .18s ease; }
+.swap-button:hover { transform:translateY(-1px); border-color:#8fb4d8; background:#fff; box-shadow:0 3px 8px rgba(15,35,60,.1); }
+.swap-button:active { transform:translateY(0); }
+.swap-button:focus-visible { outline:2px solid #1e5fa7; outline-offset:3px; }
+.form-bottom { display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:16px; margin-top:28px; }
+.actions { display:flex; align-items:center; gap:.65rem; margin-left:auto; }
+.ghost-button,.search-button { min-height:48px; padding:.7rem 1.35rem; border:1px solid transparent; border-radius:.8rem; font:700 .95rem 'Sofia Pro',sans-serif; letter-spacing:0; cursor:pointer; transition:transform .18s ease,background-color .18s ease,border-color .18s ease,box-shadow .18s ease,color .18s ease; }
+.ghost-button { border-color:rgba(100,125,153,.32); background:rgba(255,255,255,.82); color:#34536f; box-shadow:0 1px 3px rgba(15,35,60,.06); }
+.search-button { border-color:#1e5fa7; background:linear-gradient(180deg,#2c73b9,#1e5fa7); color:#fff; box-shadow:0 2px 5px rgba(24,78,145,.2); }
+.ghost-button:hover { transform:translateY(-1px); border-color:#8fb4d8; background:#fff; box-shadow:0 3px 8px rgba(15,35,60,.1); }
+.search-button:hover { transform:translateY(-1px); border-color:#184f8b; background:linear-gradient(180deg,#347fc7,#235f9e); box-shadow:0 4px 10px rgba(24,78,145,.26); }
+.ghost-button:active,.search-button:active { transform:translateY(0); }
+.ghost-button:focus-visible,.search-button:focus-visible { outline:2px solid #1e5fa7; outline-offset:3px; }
+.form-status { flex:0 0 100%; width:100%; margin:0; color:#4a6a86; font-size:.92rem; font-weight:500; }
+.form-status:empty { display:none; }
+.form-status[data-state=error] { color:#b91c1c; }
+.form-status[data-state=info] { color:#1e5fa7; }
+
+/* Booking dropdown functionality with the calculator glass material and motion. */
+.glass-menu { position:absolute; top:calc(100% + 9px); left:0; right:0; z-index:30; max-height:min(350px,55vh); overflow-y:auto; padding:8px; border:1px solid rgba(255,255,255,.96); border-radius:1rem; background:linear-gradient(145deg,rgba(255,255,255,.98),rgba(229,240,253,.96)); box-shadow:inset 0 1px 1px rgba(255,255,255,.98),inset 0 -1px 0 rgba(255,255,255,.5),0 20px 38px -18px rgba(31,58,110,.42),0 0 0 1px rgba(87,144,206,.1); -webkit-backdrop-filter:url(#calculator-glass-distortion) blur(22px) saturate(185%); backdrop-filter:url(#calculator-glass-distortion) blur(22px) saturate(185%); opacity:0; visibility:hidden; transform:translateY(-7px) scale(.985); transform-origin:top center; transition:opacity .18s ease,transform .22s cubic-bezier(.2,.8,.2,1),visibility .18s; }
+.custom-select.open .glass-menu { opacity:1; visibility:visible; transform:translateY(0) scale(1); }
+.custom-select.closing .glass-menu { visibility:visible; }
+.custom-select.opens-up .glass-menu { top:auto; bottom:calc(100% + 9px); transform:translateY(7px) scale(.985); transform-origin:bottom center; }
+.custom-select.opens-up.open .glass-menu { transform:translateY(0) scale(1); }
+.option-menu { right:auto; min-width:220px; }
+.menu-search { width:100%; height:42px; margin-bottom:5px; padding:0 12px; border:1px solid rgba(148,163,184,.42); border-radius:.85rem; background:rgba(255,255,255,.9); color:#1e293b; font:500 .95rem 'Sofia Pro',sans-serif; transition:border-color .15s ease,box-shadow .15s ease; }
+.menu-search:focus { border-color:#6f9bd0; box-shadow:0 0 0 3px rgba(74,120,176,.16); outline:none; }
+.menu-option { width:100%; min-height:44px; display:flex; align-items:center; justify-content:space-between; gap:12px; padding:8px 11px; border:1px solid transparent; border-radius:.75rem; background:transparent; color:#263a58; text-align:left; font:400 .96rem 'Sofia Pro',sans-serif; cursor:pointer; transition:background-color .15s ease,border-color .15s ease,color .15s ease,box-shadow .15s ease; }
+.menu-option:hover,.menu-option:focus-visible { outline:0; border-color:rgba(147,197,253,.42); background:linear-gradient(145deg,rgba(239,248,255,.86),rgba(219,234,254,.72)); color:#174f87; }
+.menu-option[aria-selected=true] { border-color:rgba(147,197,253,.5); background:linear-gradient(145deg,rgba(224,239,255,.92),rgba(194,222,251,.76)); color:#1745a4; font-weight:600; box-shadow:inset 0 1px 1px rgba(255,255,255,.9),0 3px 8px -6px rgba(37,99,235,.5); }
+.menu-option .check { color:#2563eb; opacity:0; }
+.menu-option[aria-selected=true] .check { opacity:1; }
+.empty-option { padding:10px; color:#64748b; font-size:.9rem; }
+.airport-menu { min-width:320px; }
+.airport-menu .menu-option small { display:block; margin-top:2px; color:#718096; font-size:.82rem; }
+
+@media(max-width:1080px) { .field-row { grid-template-columns:minmax(0,1fr) 44px minmax(0,1fr); } .field-row .custom-select:nth-child(4),.field-row .custom-select:nth-child(5) { margin-top:8px; } }
+@media(max-width:800px) { body { padding:2rem 1rem !important; } .page { padding:3rem 2.5rem 2.5rem; border-radius:2.5rem; } }
+@media(max-width:650px) { body { padding:1.25rem .75rem !important; } .page { padding:2rem 1.35rem 1.75rem; border-radius:2rem; } .top-bar { flex-direction:column; align-items:flex-start; gap:1rem; margin-bottom:2.5rem; padding-bottom:1.5rem; } .header-actions { width:100%; justify-content:space-between; } .hero { margin-bottom:2rem; } }
+@media(max-width:760px) { body { padding-left:0 !important; } .shell { max-width:100%; } .booking-panel { padding:22px 18px; } .form-bottom { flex-direction:column; align-items:stretch; } .actions { width:100%; margin-left:0; } .form-status { flex-basis:auto; } .ghost-button,.search-button { flex:1; min-height:50px; padding:0 16px; } }
+@media(max-width:560px) { .page-heading h1 { font-size:2.2rem; } .field-row { grid-template-columns:minmax(0,1fr) 38px minmax(0,1fr); gap:9px; } .field-row .custom-select:nth-child(4),.field-row .custom-select:nth-child(5) { grid-column:1/-1; } .glass-trigger { min-height:61px; padding:8px 11px; } .trigger-value { font-size:1rem; } .trigger-label { font-size:.76rem; } .swap-button { width:38px; height:38px; } .airport-menu { min-width:min(320px,calc(100vw - 54px)); } .compact-trigger { flex:1; min-width:0; } }
+@media(max-width:760px) { .shell { width:100%; margin:0; } }
+@media(max-width:560px) { .top-bar .brand-wordmark img { width:82px; } .header-actions { gap:.4rem; } .back-link,.language-switcher { padding:.55rem .75rem; } }
+@media(prefers-reduced-motion:reduce) { .flight-decoration { display:none; } .tabs::before,.tabs .tab-btn,.back-link,.glass-trigger,.swap-button,.ghost-button,.search-button { transition:none !important; } }
+@media(prefers-reduced-transparency:reduce) { .booking-panel,.tabs,.glass-menu,.glass-trigger,.ghost-button,.search-button,.swap-button { -webkit-backdrop-filter:none; backdrop-filter:none; background-color:rgba(255,255,255,.96); } }
+
+@keyframes resultsSpin { to { transform:rotate(360deg); } }
+.results-hero { text-align:left; }
+.results-hero .page-heading { margin:0 0 1.65rem; text-align:left; }
+.route-summary { display:grid; grid-template-columns:minmax(0,1.3fr) minmax(0,1fr); align-items:center; gap:1.5rem; margin-bottom:2rem; padding:1.5rem 1.75rem; }
+.route-summary-route { display:flex; align-items:center; gap:clamp(.8rem,3vw,2rem); min-width:0; }
+.route-airport { display:grid; min-width:0; gap:.1rem; }
+.route-city { color:#4a6a86; font-size:.92rem; font-weight:600; }
+.route-code { color:#0d1b2a; font-size:clamp(1.7rem,3vw,2.4rem); font-weight:800; letter-spacing:-.04em; line-height:1.15; }
+.route-name { overflow:hidden; color:#647b91; font-size:.82rem; text-overflow:ellipsis; white-space:nowrap; }
+.route-arrow { display:grid; flex:0 0 38px; width:38px; height:38px; place-items:center; border:1px solid rgba(100,125,153,.22); border-radius:50%; background:rgba(255,255,255,.7); color:#1e5fa7; font-size:1.2rem; }
+.search-details { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.65rem 1rem; margin:0; padding-left:1.5rem; border-left:1px solid rgba(100,125,153,.2); }
+.search-detail { min-width:0; }
+.search-detail dt { color:#6b8198; font-size:.68rem; font-weight:700; letter-spacing:.06em; text-transform:uppercase; }
+.search-detail dd { overflow:hidden; margin:.12rem 0 0; color:#213c58; font-size:.9rem; font-weight:650; text-overflow:ellipsis; white-space:nowrap; }
+.results-section { width:100%; }
+.results-heading { display:flex; align-items:center; justify-content:space-between; gap:1rem; margin:0 0 .85rem; }
+.results-heading h2 { margin:0; color:#0d1b2a; font-size:1.35rem; font-weight:800; letter-spacing:-.025em; }
+.results-heading p { margin:.15rem 0 0; color:#5c7186; font-size:.9rem; }
+.data-source { flex:0 0 auto; padding:.35rem .65rem; border:1px solid rgba(66,133,197,.2); border-radius:999px; background:rgba(235,245,255,.7); color:#285f91; font-size:.76rem; font-weight:700; }
+.schedule-coverage,.direct-note { margin:.5rem 0 1rem; color:#5b7187; font-size:.85rem; line-height:1.5; }
+.results-feedback { display:flex; align-items:center; justify-content:center; gap:.75rem; min-height:100px; margin:.75rem 0 1rem; padding:1.25rem; border:1px solid rgba(255,255,255,.9); border-radius:1.2rem; background:linear-gradient(145deg,rgba(255,255,255,.7),rgba(234,243,253,.5)); color:#425c75; text-align:center; }
+.results-feedback[hidden] { display:none; }
+.results-feedback p { margin:0; }
+.results-feedback.is-error { border-color:rgba(185,28,28,.16); color:#9f3030; }
+.results-feedback.is-empty { color:#4b6177; }
+.results-spinner { display:block; flex:0 0 20px; width:20px; height:20px; border:2px solid rgba(30,95,167,.18); border-top-color:#1e5fa7; border-radius:50%; animation:resultsSpin .8s linear infinite; }
+.results-retry { display:block; margin:0 auto 1rem; }
+.results-retry[hidden] { display:none; }
+.flight-results { display:grid; gap:1rem; }
+.flight-card { padding:1.35rem 1.5rem; border:1px solid rgba(255,255,255,.96); border-radius:1.35rem; background:radial-gradient(120% 80% at 0% 0%,rgba(255,255,255,.88),transparent 70%),linear-gradient(138deg,rgba(255,255,255,.7),rgba(239,245,252,.58)); box-shadow:inset 0 1px 1px rgba(255,255,255,.98),0 12px 30px -22px rgba(35,67,103,.32),0 0 0 1px rgba(91,145,207,.1); -webkit-backdrop-filter:blur(18px) saturate(170%); backdrop-filter:blur(18px) saturate(170%); animation:fadeUp .35s ease both; transition:transform .18s ease,box-shadow .18s ease,border-color .18s ease; }
+.flight-card:hover { transform:translateY(-2px); border-color:rgba(255,255,255,1); box-shadow:inset 0 1px 1px rgba(255,255,255,.98),0 18px 34px -24px rgba(35,67,103,.38),0 0 0 1px rgba(91,145,207,.18); }
+.flight-card-heading { display:flex; align-items:flex-start; justify-content:space-between; gap:1rem; }
+.flight-identifiers { display:flex; flex-wrap:wrap; align-items:baseline; gap:.4rem .7rem; min-width:0; }
+.flight-identifiers h3 { margin:0; color:#15324e; font-size:1.1rem; font-weight:750; letter-spacing:-.015em; }
+.airline-code { color:#1e5fa7; font-size:.9rem; font-weight:750; }
+.aircraft-type { flex-basis:100%; color:#668098; font-size:.8rem; }
+.flight-status { flex:0 0 auto; padding:.32rem .65rem; border:1px solid rgba(63,128,95,.18); border-radius:999px; background:rgba(230,247,237,.78); color:#24613e; font-size:.75rem; font-weight:700; text-transform:capitalize; }
+.flight-status.is-cancelled { border-color:rgba(185,28,28,.18); background:rgba(254,235,235,.86); color:#a72d2d; }
+.flight-status.is-delayed { border-color:rgba(180,111,12,.2); background:rgba(255,246,224,.9); color:#8a5a10; }
+.flight-route { display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); align-items:center; gap:1rem; margin:1.1rem 0; padding:1rem; border:1px solid rgba(112,146,181,.14); border-radius:1rem; background:rgba(255,255,255,.45); }
+.flight-time-point { display:grid; gap:.1rem; min-width:0; }
+.flight-time-label { color:#6b8198; font-size:.72rem; font-weight:700; letter-spacing:.04em; text-transform:uppercase; }
+.flight-time-point strong { color:#102d49; font-size:1.6rem; font-weight:800; letter-spacing:-.035em; line-height:1.2; }
+.flight-time-point small { color:#6b8198; font-size:.78rem; }
+.flight-route-arrow { color:#4d7da8; font-size:1.25rem; }
+.flight-facts { display:flex; flex-wrap:wrap; gap:.45rem; }
+.flight-fact { padding:.34rem .6rem; border:1px solid rgba(112,146,181,.16); border-radius:999px; background:rgba(255,255,255,.52); color:#4b6379; font-size:.77rem; }
+.flight-fact.is-delayed { border-color:rgba(180,111,12,.18); background:rgba(255,246,224,.74); color:#865a17; }
+.flight-fact.is-study-fit { border-color:rgba(63,128,95,.18); background:rgba(230,247,237,.68); color:#24613e; }
+.flight-fact.is-study-short { border-color:rgba(180,111,12,.18); background:rgba(255,246,224,.74); color:#865a17; }
+.flight-card-actions { display:flex; justify-content:flex-end; margin-top:1rem; }
+.flight-card-actions .search-button { min-width:150px; }
+.search-button:disabled { cursor:wait; opacity:.72; transform:none; }
+.selection-summary { margin:1.25rem 0; }
+.selection-actions { display:flex; flex-wrap:wrap; gap:.65rem; margin-top:1.25rem; }
+.results-link { display:inline-flex; align-items:center; justify-content:center; text-decoration:none; }
+.selection-message { color:#4a6a86; font-size:.95rem; }
+.selection-summary h2 { margin:.6rem 0; color:#15324e; font-size:1.55rem; font-weight:800; letter-spacing:-.03em; }
+.selection-summary > p { margin:.45rem 0; color:#4a6a86; }
+
+@media(max-width:760px) {
+  .results-hero .page-heading { margin-bottom:1.25rem; }
+  .route-summary { grid-template-columns:1fr; gap:1rem; padding:1.2rem; }
+  .search-details { padding:1rem 0 0; border-top:1px solid rgba(100,125,153,.2); border-left:0; }
+  .flight-card { padding:1.1rem; }
+}
+@media(max-width:480px) {
+  .route-summary-route { gap:.7rem; }
+  .route-name { max-width:32vw; font-size:.74rem; }
+  .route-arrow { flex-basis:32px; width:32px; height:32px; }
+  .search-details { gap:.55rem .7rem; }
+  .search-detail dd { font-size:.82rem; }
+  .results-heading h2 { font-size:1.15rem; }
+  .data-source { font-size:.7rem; }
+  .flight-card-heading { align-items:flex-start; }
+  .flight-route { gap:.55rem; padding:.75rem; }
+  .flight-time-point strong { font-size:1.3rem; }
+  .flight-time-point small { font-size:.7rem; }
+  .flight-route-arrow { font-size:1rem; }
+  .flight-card-actions .search-button { width:100%; }
+}
+@media(prefers-reduced-motion:reduce) {
+  .results-spinner { animation:none; }
+  .flight-card { animation:none; transition:none; }
+}

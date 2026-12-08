@@ -209,5 +209,5 @@ export default async function handler(req, res) {
   const response = await handleAirwaysFlights(request);
   res.statusCode = response.status;
   response.headers.forEach((value, name) => res.setHeader(name, value));
-  return res.end(Buffer.from(await response.arrayBuffer()));
+  return res.end(await response.text());
 }

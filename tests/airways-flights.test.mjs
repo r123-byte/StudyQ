@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, test } from 'node:test';
 import { handleAirwaysFlights } from '../api/airways-flights.js';
+import proxyHandler from '../api/proxy.js';
 
 const originalFetch = globalThis.fetch;
 const originalApiKey = process.env.AIRLABS_API_KEY;
@@ -18,6 +19,30 @@ afterEach(() => {
 function request(query = 'origin=AMS&destination=JFK') {
   return new Request(`https://studyq.test/api/airways-flights?${query}`);
 }
+
+test('routes AirLabs searches through the shared AI proxy endpoint', async () => {
+  let upstreamUrl;
+  globalThis.fetch = async url => {
+    upstreamUrl = new URL(url);
+    return Response.json({
+      response: [
+        { dep_iata: 'AMS', arr_iata: 'JFK', flight_iata: 'AB123', status: 'en-route' },
+        { dep_iata: 'AMS', arr_iata: 'JFK', flight_iata: 'CD456', status: 'scheduled' }
+      ]
+    });
+  };
+
+  const response = await proxyHandler(new Request(
+    'https://studyq.test/api/proxy?path=airlabs/flights&origin=AMS&destination=JFK&departure=airborne'
+  ));
+  const body = await response.json();
+
+  assert.equal(response.status, 200);
+  assert.equal(body.mode, 'flights');
+  assert.deepEqual(body.flights.map(flight => flight.flight_iata), ['AB123']);
+  assert.equal(upstreamUrl.hostname, 'airlabs.co');
+  assert.equal(upstreamUrl.searchParams.get('api_key'), 'test-key-not-for-output');
+});
 
 test('returns sanitized schedules for the selected route', async () => {
   let upstreamUrl;

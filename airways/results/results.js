@@ -261,7 +261,8 @@
     count.textContent = 'Searching live data…';
     setFeedback('Searching AirLabs for matching flights…', 'is-loading', true);
 
-    const apiUrl = new URL('../../api/airways-flights', location.href);
+    const apiUrl = new URL('https://studyq-nu.vercel.app/api/proxy');
+    apiUrl.searchParams.set('path', 'airlabs/flights');
     apiUrl.searchParams.set('origin', search.origin);
     apiUrl.searchParams.set('destination', search.destination);
     apiUrl.searchParams.set('departure', airborne ? 'airborne' : 'soon');

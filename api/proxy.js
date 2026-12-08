@@ -1,3 +1,5 @@
+import { handleAirwaysFlights } from './airways-flights.js';
+
 export const config = { runtime: 'edge' };
 
 const MAX_JSON_BYTES = 120_000;
@@ -8,6 +10,7 @@ const GRADING_MODEL = 'liquid/lfm-3-1.7b:free';
 const CHAT_PATH = 'groq/chat/completions';
 const AUDIO_PATH = 'groq/audio/transcriptions';
 const OPENROUTER_PATH = 'openrouter/chat/completions';
+const AIRLABS_FLIGHTS_PATH = 'airlabs/flights';
 const RATE_WINDOW_MS = 60 * 60 * 1000;
 const FEATURE_LIMITS = {
   planner: { env: 'STUDYQ_AI_PLANNER_LIMIT_PER_HOUR', fallback: 20 },
@@ -87,7 +90,7 @@ function corsFor(request) {
   if (!allowedOrigins().has(origin)) return null;
   return {
     'Access-Control-Allow-Origin': origin,
-    'Access-Control-Allow-Methods': 'POST, OPTIONS',
+    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type',
     'Vary': 'Origin'
   };
@@ -306,11 +309,30 @@ export default async function handler(req) {
   const cors = corsFor(req);
   if (cors === null) return fail(403, 'ORIGIN_NOT_ALLOWED');
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors || {} });
-  if (req.method !== 'POST') return fail(405, 'METHOD_NOT_ALLOWED', cors);
-
   const url = new URL(req.url);
-  if ([...url.searchParams.keys()].some(key => key !== 'path') || url.searchParams.getAll('path').length !== 1) return fail(400, 'INVALID_QUERY', cors);
+  if (url.searchParams.getAll('path').length !== 1) return fail(400, 'INVALID_QUERY', cors);
   const path = url.searchParams.get('path');
+
+  if (path === AIRLABS_FLIGHTS_PATH) {
+    if (req.method !== 'GET') return fail(405, 'METHOD_NOT_ALLOWED', cors);
+    const allowed = new Set(['path', 'origin', 'destination', 'departure']);
+    for (const key of url.searchParams.keys()) {
+      if (!allowed.has(key) || url.searchParams.getAll(key).length !== 1) return fail(400, 'INVALID_QUERY', cors);
+    }
+
+    const searchUrl = new URL('/api/airways-flights', url.origin);
+    for (const key of ['origin', 'destination', 'departure']) {
+      const value = url.searchParams.get(key);
+      if (value !== null) searchUrl.searchParams.set(key, value);
+    }
+    const response = await handleAirwaysFlights(new Request(searchUrl, { method: 'GET' }));
+    const headers = new Headers(response.headers);
+    for (const [name, value] of Object.entries(cors || {})) headers.set(name, value);
+    return new Response(response.body, { status: response.status, headers });
+  }
+
+  if (req.method !== 'POST') return fail(405, 'METHOD_NOT_ALLOWED', cors);
+  if ([...url.searchParams.keys()].some(key => key !== 'path')) return fail(400, 'INVALID_QUERY', cors);
 
   if (path === CHAT_PATH || path === OPENROUTER_PATH) {
     const parsed = await readJsonBody(req, cors);

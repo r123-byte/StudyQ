@@ -8,11 +8,15 @@ const GRADING_MODEL = 'liquid/lfm-3-1.7b:free';
 const CHAT_PATH = 'groq/chat/completions';
 const AUDIO_PATH = 'groq/audio/transcriptions';
 const OPENROUTER_PATH = 'openrouter/chat/completions';
+const AIRLABS_PATH = 'airlabs/flights';
+const AIRLABS_AIRPORTS = new Set(['AMS', 'LHR', 'CDG', 'FRA', 'JFK', 'SIN', 'HND', 'YYZ']);
+const AIRLABS_MAX_RESULTS = 30;
 const RATE_WINDOW_MS = 60 * 60 * 1000;
 const FEATURE_LIMITS = {
   planner: { env: 'STUDYQ_AI_PLANNER_LIMIT_PER_HOUR', fallback: 20 },
   transcription: { env: 'STUDYQ_VOICE_LIMIT_PER_HOUR', fallback: 10 },
-  grading: { env: 'STUDYQ_GRADING_LIMIT_PER_HOUR', fallback: 30 }
+  grading: { env: 'STUDYQ_GRADING_LIMIT_PER_HOUR', fallback: 30 },
+  airlabs: { env: 'STUDYQ_AIRLABS_LIMIT_PER_HOUR', fallback: 60 }
 };
 
 const RESERVE_RATE_SCRIPT = `
@@ -87,7 +91,7 @@ function corsFor(request) {
   if (!allowedOrigins().has(origin)) return null;
   return {
     'Access-Control-Allow-Origin': origin,
-    'Access-Control-Allow-Methods': 'POST, OPTIONS',
+    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type',
     'Vary': 'Origin'
   };
@@ -286,6 +290,40 @@ async function boundedFetch(url, init, cors) {
   } finally { clearTimeout(timeout); }
 }
 
+async function airlabsSearch(url, cors) {
+  const origin = url.searchParams.get('origin');
+  const destination = url.searchParams.get('destination');
+  const departure = url.searchParams.get('departure');
+  if (!AIRLABS_AIRPORTS.has(origin) || !AIRLABS_AIRPORTS.has(destination) || origin === destination ||
+      !['airborne', 'soon'].includes(departure)) return fail(400, 'INVALID_REQUEST', cors);
+  if (!process.env.AIRLABS_API_KEY) return fail(503, 'SERVICE_NOT_CONFIGURED', cors);
+
+  const mode = departure === 'airborne' ? 'flights' : 'schedules';
+  const upstreamUrl = new URL(`https://airlabs.co/api/v9/${mode}`);
+  upstreamUrl.searchParams.set('dep_iata', origin);
+  upstreamUrl.searchParams.set('arr_iata', destination);
+  upstreamUrl.searchParams.set('api_key', process.env.AIRLABS_API_KEY);
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 15_000);
+  try {
+    const upstream = await fetch(upstreamUrl, { headers: { Accept: 'application/json' }, signal: controller.signal, redirect: 'error' });
+    if (upstream.status === 429) return fail(429, 'RATE_LIMITED', { ...(cors || {}), 'Retry-After': upstream.headers.get('retry-after') || '60' });
+    let payload;
+    try { payload = await upstream.json(); } catch { return fail(502, 'UPSTREAM_REQUEST_FAILED', cors); }
+    if (payload?.error) {
+      const text = `${payload.error.code || ''} ${payload.error.message || ''}`;
+      return /limit|quota|exceed/i.test(text) ? fail(429, 'RATE_LIMITED', { ...(cors || {}), 'Retry-After': '60' }) : fail(502, 'UPSTREAM_REQUEST_FAILED', cors);
+    }
+    if (!upstream.ok || !Array.isArray(payload?.response)) return fail(502, 'UPSTREAM_REQUEST_FAILED', cors);
+    let flights = payload.response;
+    if (mode === 'flights') flights = flights.filter(flight => flight.status === 'en-route');
+    return json({ mode, flights: flights.slice(0, AIRLABS_MAX_RESULTS) }, 200, cors || {});
+  } catch (error) {
+    return fail(error?.name === 'AbortError' ? 504 : 502, error?.name === 'AbortError' ? 'UPSTREAM_TIMEOUT' : 'UPSTREAM_UNAVAILABLE', cors);
+  } finally { clearTimeout(timeout); }
+}
+
 function validateAudioForm(form) {
   const allowedFields = new Set(['file', 'model', 'response_format', 'temperature', 'language', 'prompt']);
   for (const key of form.keys()) if (!allowedFields.has(key)) return null;
@@ -306,11 +344,21 @@ export default async function handler(req) {
   const cors = corsFor(req);
   if (cors === null) return fail(403, 'ORIGIN_NOT_ALLOWED');
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors || {} });
-  if (req.method !== 'POST') return fail(405, 'METHOD_NOT_ALLOWED', cors);
+  if (req.method !== 'POST' && req.method !== 'GET') return fail(405, 'METHOD_NOT_ALLOWED', cors);
 
   const url = new URL(req.url);
-  if ([...url.searchParams.keys()].some(key => key !== 'path') || url.searchParams.getAll('path').length !== 1) return fail(400, 'INVALID_QUERY', cors);
+  if (url.searchParams.getAll('path').length !== 1) return fail(400, 'INVALID_QUERY', cors);
   const path = url.searchParams.get('path');
+
+  if (path === AIRLABS_PATH) {
+    if (req.method !== 'GET') return fail(405, 'METHOD_NOT_ALLOWED', cors);
+    const allowed = new Set(['path', 'origin', 'destination', 'departure']);
+    if ([...url.searchParams.keys()].some(key => !allowed.has(key))) return fail(400, 'INVALID_QUERY', cors);
+    return withFeatureRateLimit(req, 'airlabs', () => airlabsSearch(url, cors), cors);
+  }
+
+  if (req.method !== 'POST') return fail(405, 'METHOD_NOT_ALLOWED', cors);
+  if ([...url.searchParams.keys()].some(key => key !== 'path')) return fail(400, 'INVALID_QUERY', cors);
 
   if (path === CHAT_PATH || path === OPENROUTER_PATH) {
     const parsed = await readJsonBody(req, cors);

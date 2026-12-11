@@ -20,7 +20,8 @@
     ] },
     { group: "focusPlan", items: [
       { key: "pomo", href: "pomodoro/", tone: "tone-mint", icon: '<circle cx="12" cy="13" r="8"></circle><path d="M12 9v4l2 2M9 2h6M12 2v3M19 5l-1.5 1.5M5 5l1.5 1.5"></path>' },
-      { key: "planner", href: "planner/", tone: "tone-sand", icon: '<rect x="3" y="4" width="18" height="18" rx="2"></rect><path d="M16 2v4M8 2v4M3 10h18M9 15l2 2 4-4"></path>' }
+      { key: "planner", href: "planner/", tone: "tone-sand", icon: '<rect x="3" y="4" width="18" height="18" rx="2"></rect><path d="M16 2v4M8 2v4M3 10h18M9 15l2 2 4-4"></path>' },
+      { key: "airways", href: "airways/", tone: "tone-blue", icon: '<path d="M2 16.5l8.5-2.5 6 6 2-.5-3-7 5.5-1.5a2 2 0 0 0-1-3.8L14 8l-4-6-2 .5 1.5 7L2 12z"></path>' }
     ] }
   ];
 
@@ -29,12 +30,14 @@
       start: "START HERE", home: "Home", study: "STUDY", focusPlan: "FOCUS & PLAN",
       calc: "Grade Calculator", word: "Word Trainer", flashcards: "Flashcards",
       practiceTest: "Practice Test", pomo: "Pomodoro Timer", planner: "Testweek Planner",
+      airways: "Airways",
       note: "Free tools, made for students.", expand: "Expand navigation", collapse: "Collapse navigation"
     },
     nl: {
       start: "BEGIN HIER", home: "Startpagina", study: "LEREN", focusPlan: "FOCUS & PLANNEN",
       calc: "Cijfercalculator", word: "Woordtrainer", flashcards: "Flashcards",
       practiceTest: "Oefentoets", pomo: "Pomodoro-timer", planner: "Toetsweekplanner",
+      airways: "Airways",
       note: "Gratis tools, gemaakt voor scholieren.", expand: "Navigatie uitklappen", collapse: "Navigatie inklappen"
     }
   };

@@ -5,7 +5,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Flight Results | StudyQ Airways</title>
-  <meta name="description" content="Compare current StudyQ Airways flight results for your selected route and study session.">
+  <meta name="description" content="Explore simulated StudyQ Airways flights for your route and study session.">
   <link rel="canonical" href="https://studyq-nu.vercel.app/airways/results/">
   <link rel="icon" type="image/png" href="../../favicon.png">
   <link rel="stylesheet" href="../../footer.css?v=2">
@@ -99,18 +99,15 @@
           <div class="results-heading">
             <div>
               <h2 id="results-title">Available flights</h2>
-              <p id="results-count">Checking live flight data…</p>
+              <p id="results-count">Preparing your simulated options…</p>
             </div>
-            <span class="data-source">AirLabs data</span>
+            <span class="data-source">Simulated experience</span>
           </div>
-          <p class="schedule-coverage" id="schedule-coverage" hidden></p>
           <div class="results-feedback is-loading" id="results-feedback" role="status" aria-live="polite">
             <span class="results-spinner" aria-hidden="true"></span>
-            <p>Searching AirLabs for matching flights…</p>
+            <p>Preparing simulated flights…</p>
           </div>
-          <button type="button" class="ghost-button results-retry" id="retry-search" hidden>Retry search</button>
           <div class="flight-results" id="flight-results"></div>
-          <p class="direct-note" id="direct-note" hidden>AirLabs has not supplied verified stop-count data for this route, so direct-flight status cannot be confirmed.</p>
         </section>
       </main>
     </div>

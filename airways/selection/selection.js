@@ -1,64 +1,81 @@
 (() => {
-  const search = new URLSearchParams(location.search);
-  const params = Object.fromEntries(
+  const query = new URLSearchParams(location.search);
+  const search = Object.fromEntries(
     ['origin', 'destination', 'duration', 'departure', 'flightType', 'flightClass']
-      .map(key => [key, search.get(key) || ''])
+      .map(key => [key, query.get(key) || ''])
   );
+  const content = document.getElementById('selection-content');
   const values = window.StudyQAirways.options;
   const airports = window.StudyQAirways.airports;
-  const content = document.getElementById('selection-content');
   const resultsUrl = new URL('../results/', location.href);
-  Object.entries(params).forEach(([key, value]) => {
-    if (value) resultsUrl.searchParams.set(key, value);
-  });
+  Object.entries(search).forEach(([key, value]) => { if (value) resultsUrl.searchParams.set(key, value); });
   const searchUrl = new URL('../', location.href);
-  Object.entries(params).forEach(([key, value]) => {
-    if (value) searchUrl.searchParams.set(key, value);
-  });
+  Object.entries(search).forEach(([key, value]) => { if (value) searchUrl.searchParams.set(key, value); });
   document.getElementById('back-to-search').href = searchUrl.href;
   document.getElementById('back-to-results').href = resultsUrl.href;
 
   function element(tag, className, text) {
-    const node = document.createElement(tag);
-    if (className) node.className = className;
-    if (text !== undefined && text !== null) node.textContent = text;
-    return node;
+    const item = document.createElement(tag);
+    if (className) item.className = className;
+    if (text !== undefined) item.textContent = text;
+    return item;
   }
-
-  function showMessage(message) {
-    content.replaceChildren(element('p', 'selection-message', message));
+  function formatTime(value) {
+    return value ? new Intl.DateTimeFormat(undefined, { weekday: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(value)) : '—';
+  }
+  function formatDuration(minutes) {
+    const hours = Math.floor(minutes / 60);
+    const remainder = minutes % 60;
+    return hours ? `${hours}h ${remainder}m` : `${remainder}m`;
   }
 
   let selection;
   try {
-    const stored = localStorage.getItem('studyq-airways-selected-flight');
-    selection = stored ? JSON.parse(stored) : null;
+    selection = JSON.parse(localStorage.getItem('studyq-airways-selected-flight') || 'null');
   } catch {
-    showMessage('Your saved selection could not be read from this browser. Return to results and select a flight again.');
+    content.replaceChildren(element('p', 'selection-message', 'Your saved trip could not be read. Return to the simulated results and choose a flight again.'));
     return;
   }
-
-  if (!selection || selection.schemaVersion !== 1 || !selection.flight || !selection.search) {
-    showMessage('No saved flight selection was found. Return to the results page to choose a flight.');
+  if (!selection || selection.schemaVersion !== 2 || !selection.flight) {
+    content.replaceChildren(element('p', 'selection-message', 'No simulated trip is saved in this browser yet. Choose a flight to build your itinerary.'));
     return;
   }
 
   const flight = selection.flight;
-  const selectedSearch = selection.search;
-  const origin = airports.find(airport => airport.code === flight.dep_iata) || { code: flight.dep_iata || '—' };
-  const destination = airports.find(airport => airport.code === flight.arr_iata) || { code: flight.arr_iata || '—' };
-  const heading = element('div', 'selection-summary');
-  heading.append(
-    element('p', 'selection-message', 'Flight selection saved in this browser. Your flight data and study preferences are ready for the next development stage.'),
-    element('h2', '', flight.flight_iata || 'Selected flight'),
-    element('p', '', `${origin.code} → ${destination.code}`)
-  );
-  if (flight.airline_iata) heading.append(element('p', '', `Airline · ${flight.airline_iata}`));
-  if (flight.aircraft_icao) heading.append(element('p', '', `Aircraft type · ${flight.aircraft_icao}`));
-  if (flight.status) heading.append(element('p', '', `Status · ${flight.status}`));
-  if (selectedSearch.duration) {
-    const label = values.duration.find(([value]) => value === selectedSearch.duration)?.[1];
-    if (label) heading.append(element('p', '', `Study duration · ${label}`));
-  }
-  content.replaceChildren(heading);
+  const origin = airports.find(item => item.code === flight.origin);
+  const destination = airports.find(item => item.code === flight.destination);
+  const card = element('div', 'selection-ticket');
+  const top = element('div', 'selection-ticket-top');
+  top.append(element('span', 'data-source', 'SIMULATED ITINERARY'), element('span', 'flight-status', flight.status));
+  card.append(top);
+  card.append(element('h2', '', flight.flightNumber));
+  card.append(element('p', 'selection-airline', `${flight.airline} · ${flight.cabin}`));
+
+  const route = element('div', 'flight-route selection-route');
+  const from = element('div', 'flight-time-point');
+  from.append(element('span', 'flight-time-label', `${origin?.city || flight.origin} · ${flight.origin}`));
+  from.append(element('strong', '', formatTime(flight.departAt)));
+  from.append(element('small', '', 'Simulated local time'));
+  const to = element('div', 'flight-time-point');
+  to.append(element('span', 'flight-time-label', `${destination?.city || flight.destination} · ${flight.destination}`));
+  to.append(element('strong', '', formatTime(flight.arriveAt)));
+  to.append(element('small', '', 'Simulated local time'));
+  route.append(from, element('span', 'flight-route-arrow', '→'), to);
+  card.append(route);
+
+  const details = element('div', 'selection-details');
+  const studyLength = values.duration.find(([value]) => value === selection.search.duration)?.[1] || 'Flexible';
+  [
+    ['Journey time', formatDuration(flight.durationMinutes)],
+    ['Study session', studyLength],
+    ['Study fit', flight.studyFit ? 'Ready for take-off' : 'Shorter than your selected session'],
+    ['Demo fare', `€${flight.price} · ${flight.cabin}`]
+  ].forEach(([label, value]) => {
+    const item = element('div', 'selection-detail');
+    item.append(element('span', '', label), element('strong', '', value));
+    details.append(item);
+  });
+  card.append(details);
+  card.append(element('p', 'selection-disclaimer', 'This itinerary is generated by StudyQ for a playful study-planning demo. Flight numbers, times, fares and availability are fictional. Nothing has been booked or sent to an airline.'));
+  content.replaceChildren(card);
 })();

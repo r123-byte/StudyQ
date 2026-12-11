@@ -731,63 +731,62 @@ async function airlabsSearch(url, cors) {
 // --------------------------------------------------
 
 function validateAudioForm(form) {
-  const allowedFields = new Set([
-    'file',
-    'model',
-    'response_format',
-    'temperature',
-    'language',
-    'prompt'
-  ]);
-
-  for (const key of form.keys()) {
-    if (!allowedFields.has(key)) return null;
-  }
-
   const file = form.get('file');
-  const model = form.get('model');
-  const responseFormat = form.get('response_format');
-  const language = form.get('language');
-  const temperature = form.get('temperature');
 
   if (
-    !(file instanceof File) ||
+    !file ||
+    typeof file.arrayBuffer !== 'function' ||
+    typeof file.size !== 'number' ||
     file.size < 1 ||
     file.size > MAX_AUDIO_BYTES
   ) {
     return null;
   }
 
-  if (
-    ![
-      'audio/webm',
-      'audio/mp4',
-      'audio/ogg',
-      'audio/mpeg',
-      'audio/wav',
-      'audio/x-wav'
-    ].includes(file.type)
-  ) {
+  const mimeType = String(file.type || '')
+    .split(';')[0]
+    .trim()
+    .toLowerCase();
+
+  const allowedTypes = new Set([
+    'audio/webm',
+    'audio/mp4',
+    'audio/ogg',
+    'audio/mpeg',
+    'audio/mp3',
+    'audio/wav',
+    'audio/x-wav',
+    'audio/flac',
+    'audio/m4a',
+    'audio/x-m4a'
+  ]);
+
+  if (mimeType && !allowedTypes.has(mimeType)) {
     return null;
   }
 
-  if (
-    model !== 'whisper-large-v3' ||
-    responseFormat !== 'json' ||
-    !['en', 'nl'].includes(language) ||
-    temperature !== '0'
-  ) {
-    return null;
-  }
+  const model = form.get('model') || 'whisper-large-v3';
+  const responseFormat = form.get('response_format') || 'json';
+  const temperatureRaw = form.get('temperature');
+  const temperature = temperatureRaw === null || temperatureRaw === ''
+    ? 0
+    : Number(temperatureRaw);
+
+  const languageRaw = form.get('language');
+  const language = languageRaw
+    ? String(languageRaw).trim().toLowerCase()
+    : '';
 
   const prompt = form.get('prompt');
 
   if (
-    prompt !== null &&
-    (
-      typeof prompt !== 'string' ||
-      prompt.length > 1000
-    )
+    !['whisper-large-v3', 'whisper-large-v3-turbo'].includes(model) ||
+    !['json', 'verbose_json'].includes(responseFormat) ||
+    !Number.isFinite(temperature) ||
+    temperature < 0 ||
+    temperature > 1 ||
+    (language && language !== 'auto' && !/^[a-z]{2}$/.test(language)) ||
+    (prompt !== null && (typeof prompt !== 'string' || prompt.length > 1000))
   ) {
     return null;
   }
@@ -796,9 +795,9 @@ function validateAudioForm(form) {
     file,
     model,
     responseFormat,
-    language,
-    temperature,
-    prompt
+    temperature: String(temperature),
+    language: language === 'auto' ? '' : language,
+    prompt: prompt || ''
   };
 }
 

@@ -143,8 +143,14 @@ function decorateResponse(response, cookie, extraHeaders = {}) {
 async function withUnkeyRateLimit(request, feature, operation, cors) {
   const config = UNKEY_LIMITS[feature];
 
-  if (!config || !process.env.UNKEY_ROOT_KEY) {
-    return fail(503, 'RATE_LIMIT_SERVICE_UNAVAILABLE', cors);
+  if (!config) {
+    console.error('[StudyQ] Unknown Unkey feature:', feature);
+    return fail(503, 'RATE_LIMIT_CONFIG_MISSING', cors);
+  }
+
+  if (!process.env.UNKEY_ROOT_KEY) {
+    console.error('[StudyQ] UNKEY_ROOT_KEY is missing in this deployment');
+    return fail(503, 'UNKEY_KEY_MISSING', cors);
   }
 
   const client = getAnonymousClient(request);
@@ -172,12 +178,14 @@ async function withUnkeyRateLimit(request, feature, operation, cors) {
     );
 
     if (!upstream.ok) {
-      console.error(
-        '[StudyQ] Unkey request failed:',
-        upstream.status
-      );
+      const errorBody = await upstream.text();
 
-      throw new Error('UNKEY_REQUEST_FAILED');
+      console.error('[StudyQ] Unkey HTTP error:', {
+        status: upstream.status,
+        body: errorBody.slice(0, 1500)
+      });
+
+      throw new Error(`UNKEY_HTTP_${upstream.status}`);
     }
 
     const payload = await upstream.json();
@@ -194,13 +202,10 @@ async function withUnkeyRateLimit(request, feature, operation, cors) {
     }
 
   } catch (error) {
-    console.error(
-      '[StudyQ] Unkey rate-limit check failed:',
-      error?.message || 'Unknown error'
-    );
+    console.error('[StudyQ] Unkey failure:', error);
 
     return decorateResponse(
-      fail(503, 'RATE_LIMIT_SERVICE_UNAVAILABLE', cors),
+      fail(503, error?.message || 'UNKEY_UNKNOWN_ERROR', cors),
       client.cookie
     );
   }

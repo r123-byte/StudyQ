@@ -173,7 +173,7 @@ async function withUnkeyRateLimit(request, feature, operation, cors) {
           duration: config.duration
         }),
         signal: AbortSignal.timeout(3000),
-        redirect: 'error'
+        redirect: 'manual'
       }
     );
 
@@ -481,7 +481,7 @@ async function boundedFetch(url, init, cors) {
     const upstream = await fetch(url, {
       ...init,
       signal: controller.signal,
-      redirect: 'error'
+      redirect: 'manual'
     });
 
     const headers = new Headers(cors || {});
@@ -648,7 +648,7 @@ async function airlabsSearch(url, cors) {
     const upstream = await fetch(upstreamUrl, {
       headers: { Accept: 'application/json' },
       signal: controller.signal,
-      redirect: 'error'
+      redirect: 'manual'
     });
 
     if (upstream.status === 429) {

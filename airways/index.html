@@ -16,7 +16,7 @@
   <link rel="stylesheet" href="../language-switcher.css">
   <link rel="stylesheet" href="../site-navigation.css?v=14">
   <link rel="stylesheet" href="../site-ui-consistency.css?v=11">
-  <link rel="stylesheet" href="./airways.css">
+  <link rel="stylesheet" href="./airways.css?v=6">
   <style>
     html.has-site-sidebar body { padding-left:calc(var(--site-sidebar-width) + 1.5rem) !important; background-image:none !important; }
     .top-bar .brand-icon, .top-bar .brand-mark { display:inline-flex !important; width:42px !important; height:42px !important; flex:0 0 42px !important; border:0 !important; border-radius:0 !important; background:transparent !important; box-shadow:none !important; animation:none !important; }
@@ -81,6 +81,19 @@
           <p class="simulation-intro">Choose a route for the scene and set how long you want to focus. Airways does not use real flight schedules.</p>
         </header>
 
+        <div class="tabs" role="tablist" aria-label="Airways" data-active-tab="new">
+          <button class="tab-btn active" role="tab" aria-selected="true" aria-controls="panel-new" data-tab="new" id="tab-new" type="button">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2Z"></path></svg>
+            <span>Start a new flight</span>
+          </button>
+          <button class="tab-btn" role="tab" aria-selected="false" aria-controls="panel-flights" data-tab="flights" id="tab-flights" type="button">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
+            <span>My previous flights</span>
+            <span class="tab-badge" id="ongoing-badge" hidden aria-label="Ongoing flights">0</span>
+          </button>
+        </div>
+
+        <section class="tab-panel active" id="panel-new" role="tabpanel" aria-labelledby="tab-new">
         <form class="airways-panel" id="study-session-form" novalidate>
           <!-- Route context and focus length -->
           <div class="field-row">
@@ -145,11 +158,26 @@
             <p class="form-status" id="search-status" role="status" aria-live="polite"></p>
           </div>
         </form>
+        </section>
+
+        <section class="tab-panel" id="panel-flights" role="tabpanel" aria-labelledby="tab-flights">
+          <div class="airways-panel flights-panel">
+            <div class="flights-heading">
+              <div>
+                <h2>Your previous flights</h2>
+                <p>Flights you left halfway show as ongoing, so you can pick up where you stopped.</p>
+              </div>
+              <button type="button" class="glass-button" id="clear-flights" hidden>Clear history</button>
+            </div>
+            <ul class="flight-list" id="flight-list" aria-live="polite"></ul>
+          </div>
+        </section>
       </main>
     </div>
   </div>
 
   <script src="./airways-data.js"></script>
+  <script src="./flight-history.js"></script>
   <script>
   (()=>{
     const airports=window.StudyQAirways.airports;
@@ -459,6 +487,121 @@
       },delay);
       scheduleFlight(2500+Math.random()*5000);
     }
+  })();
+  </script>
+  <script>
+  (()=>{
+    const data=window.StudyQAirways;
+    const flights=window.StudyQFlights;
+    const tabBar=document.querySelector('.tabs');
+    const tabButtons=[...tabBar.querySelectorAll('.tab-btn')];
+    const panels={new:document.getElementById('panel-new'),flights:document.getElementById('panel-flights')};
+    const list=document.getElementById('flight-list');
+    const badge=document.getElementById('ongoing-badge');
+    const clearButton=document.getElementById('clear-flights');
+
+    function showTab(target,focus){
+      tabBar.dataset.activeTab=target;
+      tabButtons.forEach(btn=>{
+        const on=btn.dataset.tab===target;
+        btn.classList.toggle('active',on);
+        btn.setAttribute('aria-selected',String(on));
+        btn.tabIndex=on?0:-1;
+        if(on&&focus)btn.focus();
+      });
+      Object.keys(panels).forEach(key=>panels[key].classList.toggle('active',key===target));
+      if(target==='flights')renderFlights();
+    }
+    tabButtons.forEach((btn,index)=>{
+      btn.addEventListener('click',()=>showTab(btn.dataset.tab));
+      btn.addEventListener('keydown',e=>{
+        if(e.key!=='ArrowRight'&&e.key!=='ArrowLeft')return;
+        e.preventDefault();
+        const next=tabButtons[(index+(e.key==='ArrowRight'?1:-1)+tabButtons.length)%tabButtons.length];
+        showTab(next.dataset.tab,true);
+      });
+    });
+
+    const airportByCode=code=>data.airports.find(a=>a.code===code);
+    const durationLabel=value=>(data.options.duration.find(([v])=>v===value)||[,'1 hour'])[1];
+    const el=(tag,className,text)=>{const node=document.createElement(tag);if(className)node.className=className;if(text!==undefined)node.textContent=text;return node;};
+    const icon=path=>{const s=document.createElementNS('http://www.w3.org/2000/svg','svg');s.setAttribute('viewBox','0 0 24 24');s.setAttribute('fill','none');s.setAttribute('stroke','currentColor');s.setAttribute('stroke-linecap','round');s.setAttribute('stroke-linejoin','round');s.setAttribute('aria-hidden','true');s.innerHTML=path;return s;};
+    const flightUrl=(flight,resume)=>{
+      const params=new URLSearchParams({origin:flight.origin,destination:flight.destination,duration:flight.duration});
+      if(resume)params.set('flight',flight.id);
+      return `results/?${params}`;
+    };
+    const formatDate=ms=>new Intl.DateTimeFormat(document.documentElement.lang||undefined,{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}).format(new Date(ms));
+
+    function updateBadge(all){
+      const ongoing=all.filter(f=>f.status==='ongoing').length;
+      badge.hidden=ongoing===0;
+      badge.textContent=String(ongoing);
+    }
+
+    function renderFlights(){
+      const all=flights?flights.list().filter(f=>airportByCode(f.origin)&&airportByCode(f.destination)):[];
+      all.sort((a,b)=>(a.status===b.status?0:a.status==='ongoing'?-1:1)||b.updatedAt-a.updatedAt);
+      updateBadge(all);
+      clearButton.hidden=all.length===0;
+      list.replaceChildren();
+      if(!all.length){
+        const empty=el('li','flights-empty');
+        empty.append(el('p','','No flights yet. Start a new flight and it will show up here.'));
+        const start=el('button','glass-button','Start a new flight');
+        start.type='button';
+        start.addEventListener('click',()=>showTab('new',true));
+        empty.append(start);
+        list.append(empty);
+        return;
+      }
+      all.forEach(flight=>{
+        const from=airportByCode(flight.origin);
+        const to=airportByCode(flight.destination);
+        const total=flight.total||3600;
+        const pct=flight.status==='completed'?100:Math.max(0,Math.min(99,Math.round((flight.elapsed||0)/total*100)));
+        const card=el('li',`flight-card is-${flight.status}`);
+        const main=el('div','flight-main');
+
+        const route=el('div','flight-route');
+        route.append(el('span','flight-codes',`${from.code} → ${to.code}`),el('span','flight-cities',`${from.city} to ${to.city}`));
+
+        const meta=el('div','flight-meta');
+        meta.append(el('span',`flight-status ${flight.status}`,flight.status==='ongoing'?'Ongoing':'Completed'),el('span','',durationLabel(flight.duration)),el('span','',formatDate(flight.updatedAt)));
+
+        const progress=el('div','flight-progress');
+        const track=el('div','flight-progress-track');
+        const fill=el('div','flight-progress-fill');
+        fill.style.width=`${pct}%`;
+        track.append(fill);
+        progress.append(track,el('span','flight-progress-label',`${pct}%`));
+        progress.setAttribute('role','img');
+        progress.setAttribute('aria-label',`${pct}% of the flight completed`);
+
+        main.append(route,meta,progress);
+
+        const actions=el('div','flight-actions');
+        const go=el('a','glass-button',flight.status==='ongoing'?'Resume':'Fly again');
+        go.href=flightUrl(flight,flight.status==='ongoing');
+        const remove=el('button','glass-button is-icon');
+        remove.type='button';
+        remove.title='Remove flight';
+        remove.setAttribute('aria-label',`Remove ${from.code} to ${to.code} flight`);
+        remove.append(icon('<path d="M3 6h18"></path><path d="M8 6V4h8v2"></path><path d="M19 6l-1 14H6L5 6"></path>'));
+        remove.addEventListener('click',()=>{flights.remove(flight.id);renderFlights();});
+        actions.append(go,remove);
+
+        card.append(main,actions);
+        list.append(card);
+      });
+    }
+
+    clearButton.addEventListener('click',()=>{flights.clear();renderFlights();});
+    window.addEventListener('pageshow',renderFlights);
+    window.addEventListener('storage',renderFlights);
+
+    renderFlights();
+    showTab(location.hash==='#flights'?'flights':'new');
   })();
   </script>
 </body>

@@ -11,6 +11,7 @@
 
   const data = window.StudyQAirways;
   const query = new URLSearchParams(location.search);
+  const flights = window.StudyQFlights;
   const origin = data.airports.find(item => item.code === query.get('origin'));
   const destination = data.airports.find(item => item.code === query.get('destination'));
   const duration = data.options.duration.find(([value]) => value === query.get('duration'));
@@ -49,6 +50,8 @@
   let planeState = null;
   let currentFraction = 0;
   let fitRoute = () => {};
+  let currentFlightId = null;
+  let lastHistorySaveAt = 0;
 
   function formatTime(seconds) {
     const hours = Math.floor(seconds / 3600);
@@ -59,6 +62,63 @@
   function stopTimer() {
     window.clearInterval(interval);
     interval = undefined;
+  }
+  function activeRouteElapsed() {
+    return Math.max(0, Math.min(focusSeconds,
+      focusElapsed + (mode === 'focus' ? totalSeconds - remainingSeconds : 0)));
+  }
+  function rememberFlightId(id) {
+    const url = new URL(location.href);
+    if (id) url.searchParams.set('flight', id);
+    else url.searchParams.delete('flight');
+    history.replaceState(null, '', url);
+  }
+  function ensureFlightRecord() {
+    if (!flights) return null;
+    const existing = currentFlightId && flights.get(currentFlightId);
+    if (existing?.status === 'ongoing') return existing;
+    const record = flights.create({
+      origin: origin.code,
+      destination: destination.code,
+      duration: duration[0],
+      total: focusSeconds,
+      elapsed: activeRouteElapsed(),
+      status: 'ongoing'
+    });
+    currentFlightId = record.id;
+    rememberFlightId(record.id);
+    return record;
+  }
+  function saveFlightProgress(completed = false) {
+    if (!currentFlightId || !flights) return;
+    const record = flights.get(currentFlightId);
+    if (!record) return;
+    if (record.status === 'completed' && !completed) return;
+    flights.update(currentFlightId, {
+      elapsed: activeRouteElapsed(),
+      total: focusSeconds,
+      status: completed ? 'completed' : 'ongoing'
+    });
+    lastHistorySaveAt = Date.now();
+  }
+  function restoreFlightRecord() {
+    const id = query.get('flight');
+    if (!id || !flights) return;
+    const record = flights.get(id);
+    if (!record || record.status !== 'ongoing' || record.origin !== origin.code || record.destination !== destination.code) {
+      rememberFlightId(null);
+      return;
+    }
+    currentFlightId = record.id;
+    focusElapsed = Math.min(focusSeconds, Math.max(0, Number(record.elapsed) || 0));
+    const remaining = Math.max(0, focusSeconds - focusElapsed);
+    if (remaining > 0) {
+      totalSeconds = remaining;
+      remainingSeconds = remaining;
+    } else {
+      remainingSeconds = 0;
+      saveFlightProgress(true);
+    }
   }
   function routePosition(fraction) {
     const rad = value => value * Math.PI / 180;
@@ -115,11 +175,13 @@
     currentFraction = fraction;
     const pct = Math.round(fraction * 100);
     routeProgressLabel.textContent = `${pct}% along route`;
-    positionLabel.textContent = fraction <= 0
-      ? 'Simulated position: at departure'
-      : fraction >= 1
-        ? 'Simulated position: at destination'
-        : 'Simulated position: underway';
+    if (positionLabel) {
+      positionLabel.textContent = fraction <= 0
+        ? 'Simulated position: at departure'
+        : fraction >= 1
+          ? 'Simulated position: at destination'
+          : 'Simulated position: underway';
+    }
     if (!mapReady) return;
     const position = pathPoint(fraction);
     const ahead = pathPoint(Math.min(1, fraction + 0.004));
@@ -133,7 +195,7 @@
   }
   function setClock() {
     clock.textContent = formatTime(remainingSeconds);
-    const routeElapsed = Math.min(focusSeconds, focusElapsed + (mode === 'focus' ? totalSeconds - remainingSeconds : 0));
+    const routeElapsed = activeRouteElapsed();
     updateMap(routeElapsed / focusSeconds);
     const now = new Date();
     currentTime.textContent = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
@@ -159,6 +221,7 @@
   function tick() {
     remainingSeconds = Math.max(0, Math.ceil((endAt - Date.now()) / 1000));
     setClock();
+    if (Date.now() - lastHistorySaveAt >= 10000) saveFlightProgress();
     if (remainingSeconds === 0) {
       stopTimer();
       if (mode === 'focus') {
@@ -176,6 +239,8 @@
         }
       }
       setClock();
+      if (mode !== 'focus' && focusElapsed >= focusSeconds) saveFlightProgress(true);
+      else saveFlightProgress();
     }
   }
   function makePlaneModel(THREE) {
@@ -412,6 +477,7 @@
   focusSeconds = totalSeconds;
   focusMin = focusSeconds / 60;
   remainingSeconds = totalSeconds;
+  restoreFlightRecord();
   document.getElementById('session-duration').textContent = duration[0] === 'flexible'
     ? 'Flexible focus block · starts at 1 hour'
     : `${duration[1]} focus block`;
@@ -423,10 +489,19 @@
       remainingSeconds = Math.max(0, Math.ceil((endAt - Date.now()) / 1000));
       stopTimer();
       setClock();
+      saveFlightProgress();
       status.textContent = 'Session paused. The simulated route has paused too.';
       return;
     }
-    if (remainingSeconds === 0) remainingSeconds = totalSeconds;
+    if (remainingSeconds === 0) {
+      if (mode === 'focus' && focusElapsed >= focusSeconds) {
+        focusElapsed = 0;
+        completedFocusSessions = 0;
+        currentFlightId = null;
+      }
+      remainingSeconds = totalSeconds;
+    }
+    ensureFlightRecord();
     endAt = Date.now() + remainingSeconds * 1000;
     status.textContent = mode === 'focus' ? 'Focus session in progress. Simulated route position follows the timer.' : 'Break timer in progress.';
     tick();
@@ -440,11 +515,19 @@
     completedFocusSessions = 0;
     remainingSeconds = totalSeconds;
     setClock();
+    const savedFlight = currentFlightId && flights?.get(currentFlightId);
+    if (savedFlight?.status === 'completed') {
+      currentFlightId = null;
+      rememberFlightId(null);
+    } else {
+      saveFlightProgress();
+    }
     status.textContent = 'Timer reset. The simulated route is back at departure.';
   });
   skipButton.addEventListener('click', () => {
     if (interval) remainingSeconds = Math.max(0, Math.ceil((endAt - Date.now()) / 1000));
     stopTimer();
+    if (mode === 'focus') ensureFlightRecord();
     if (mode === 'focus') {
       focusElapsed = Math.min(focusSeconds, focusElapsed + totalSeconds - remainingSeconds);
       completedFocusSessions += 1;
@@ -454,7 +537,16 @@
       if (focusElapsed >= focusSeconds) focusElapsed = 0;
     }
     setClock();
+    if (mode === 'shortBreak' || mode === 'longBreak') {
+      saveFlightProgress(focusElapsed >= focusSeconds);
+    } else {
+      saveFlightProgress();
+    }
     status.textContent = mode === 'focus' ? 'Next focus block is ready.' : 'Break is ready. Start when you are ready.';
+  });
+  window.addEventListener('pagehide', () => {
+    if (interval) remainingSeconds = Math.max(0, Math.ceil((endAt - Date.now()) / 1000));
+    saveFlightProgress();
   });
   fullscreenButton.addEventListener('click', async () => {
     if (document.fullscreenElement) await document.exitFullscreen();

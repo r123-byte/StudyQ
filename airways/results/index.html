@@ -4,8 +4,8 @@
   <script src="../../js/site-navigation-state.js?v=8"></script>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Custom Study Session | StudyQ Airways</title>
-  <meta name="description" content="Start a focused study session in the StudyQ Airways experience.">
+  <title>Study Session | StudyQ Airways</title>
+  <meta name="description" content="Focus with a timer while your StudyQ Airways flight progresses.">
   <link rel="canonical" href="https://studyq-nu.vercel.app/airways/results/">
   <link rel="icon" type="image/png" href="../../favicon.png">
   <link rel="stylesheet" href="../../footer.css?v=2">
@@ -14,7 +14,7 @@
   <link rel="stylesheet" href="../../language-switcher.css">
   <link rel="stylesheet" href="../../site-navigation.css?v=14">
   <link rel="stylesheet" href="../../site-ui-consistency.css?v=11">
-  <link rel="stylesheet" href="../airways.css?v=4">
+  <link rel="stylesheet" href="../airways.css?v=6">
   <style>
     html.has-site-sidebar body { padding-left:calc(var(--site-sidebar-width) + 1.5rem) !important; background-image:none !important; }
     .top-bar .brand-icon, .top-bar .brand-mark { display:inline-flex !important; width:42px !important; height:42px !important; flex:0 0 42px !important; border:0 !important; border-radius:0 !important; background:transparent !important; box-shadow:none !important; animation:none !important; }
@@ -32,8 +32,9 @@
   <script src="../../page-intro.js?v=8" defer></script>
   <script src="../../js/language-picker.js" defer></script>
   <script src="../airways-data.js" defer></script>
+  <script src="../flight-history.js" defer></script>
   <script src="./map-loader.js?v=1" type="module"></script>
-  <script src="./results.js?v=3" defer></script>
+  <script src="./results.js?v=4" defer></script>
 </head>
 <body>
   <svg class="liquid-glass-filter" aria-hidden="true" focusable="false">
@@ -74,16 +75,12 @@
       </header>
 
       <main class="hero results-hero">
-        <header class="page-heading">
-          <h1>Your custom study session</h1>
-          <p>Your route sets the scene. Your focus timer is ready when you are.</p>
-        </header>
+        <h1 class="sr-only">StudyQ Airways study session</h1>
 
-        <section class="study-session-layout" aria-label="Custom study session">
+        <section class="study-session-layout" aria-label="Study session">
           <div class="globe-panel airways-panel">
             <header class="globe-panel-heading">
               <div>
-                <p class="session-eyebrow">YOUR ROUTE · SIMULATED</p>
                 <h2><span id="origin-code">—</span><span aria-hidden="true"> → </span><span id="destination-code">—</span></h2>
               </div>
               <button class="ghost-button globe-reset" type="button" id="globe-reset">Reset view</button>
@@ -93,16 +90,13 @@
               <div class="globe-fallback" id="globe-fallback">Loading the satellite map…</div>
             </div>
             <div class="globe-route-caption">
-              <span id="route-position">Simulated position: at departure</span>
               <span id="route-progress-label">0% along route</span>
             </div>
             <p class="globe-disclaimer">The marker follows your study timer as a visual simulation. It does not show a real flight or live aircraft position. Drag to pan; scroll or pinch to zoom; right-drag or Ctrl-drag to tilt and rotate.</p>
           </div>
 
           <div class="study-session-panel airways-panel" aria-labelledby="session-title">
-            <div class="session-eyebrow">CUSTOM STUDY SESSION</div>
             <h2 id="session-title">Ready for take-off?</h2>
-            <p class="session-intro">Your route is set. Start your focus block whenever you’re ready.</p>
             <p class="session-route-label"><span id="origin-city"></span><span aria-hidden="true"> → </span><span id="destination-city"></span></p>
             <div class="session-duration" id="session-duration">60 minute focus block</div>
             <div class="timer-card" id="timer-card">

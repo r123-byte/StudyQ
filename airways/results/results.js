@@ -7,8 +7,8 @@
   const backLink = document.getElementById('back-to-search');
   const clock = document.getElementById('session-time');
   const status = document.getElementById('session-status');
-  const toggle = document.getElementById('session-toggle');
-  const reset = document.getElementById('session-reset');
+  const toggle = document.getElementById('btn-play');
+  const reset = document.getElementById('btn-reset');
   const playText = document.getElementById('play-text');
   const playIcon = document.getElementById('play-icon');
   const modeText = document.getElementById('mode-text');
@@ -16,14 +16,6 @@
   const timerPanel = document.querySelector('.study-session-panel');
   const fullscreenButton = document.getElementById('btn-fullscreen');
   const skipButton = document.getElementById('btn-skip');
-  const presetButtons = [...document.querySelectorAll('.study-session-panel .preset-btn')];
-  const presetBar = document.querySelector('.study-session-panel .presets');
-  const presetIndicator = presetBar.querySelector('.preset-indicator');
-  const customPanel = document.getElementById('custom-panel');
-  const customFocus = document.getElementById('custom-focus');
-  const customShort = document.getElementById('custom-short');
-  const customLong = document.getElementById('custom-long');
-  const customCycle = document.getElementById('custom-cycle');
   const currentTime = document.getElementById('current-time');
   const fallback = document.getElementById('globe-fallback');
   const positionLabel = document.getElementById('route-position');
@@ -42,15 +34,6 @@
   let remainingSeconds = totalSeconds;
   let endAt = 0;
   let routePlane;
-
-  function positionPresetIndicator() {
-    const active = presetBar.querySelector('.preset-btn.active');
-    if (!active) return;
-    const barRect = presetBar.getBoundingClientRect();
-    const buttonRect = active.getBoundingClientRect();
-    presetIndicator.style.left = `${buttonRect.left - barRect.left - presetBar.clientLeft}px`;
-    presetIndicator.style.width = `${buttonRect.width}px`;
-  }
 
   function formatTime(seconds) {
     const hours = Math.floor(seconds / 3600);
@@ -116,7 +99,7 @@
     const running = Boolean(interval);
     playText.textContent = running ? 'Pause' : remainingSeconds < totalSeconds ? 'Resume' : 'Start';
     playIcon.innerHTML = running
-      ? '<path d="M7 5h3v14H7zM14 5h3v14h-3z"></path>'
+      ? '<rect x="6" y="4" width="4" height="16"></rect><rect x="14" y="4" width="4" height="16"></rect>'
       : '<polygon points="6 4 20 12 6 20 6 4"></polygon>';
   }
   function phaseDuration() {
@@ -124,7 +107,7 @@
   }
   function setMode(nextMode) {
     mode = nextMode;
-    timerPanel.classList.toggle('mode-break', mode !== 'focus');
+    document.body.classList.toggle('mode-break', mode !== 'focus');
     modeText.textContent = mode === 'focus' ? 'Focus' : mode === 'shortBreak' ? 'Short break' : 'Long break';
     modeIcon.innerHTML = mode === 'focus'
       ? '<path d="M12 2v4"></path><path d="M12 18v4"></path><path d="m4.93 4.93 2.83 2.83"></path><path d="m16.24 16.24 2.83 2.83"></path><path d="M2 12h4"></path><path d="M18 12h4"></path><path d="m4.93 19.07-2.83 2.83"></path><path d="m16.24 7.76 2.83-2.83"></path>'
@@ -211,7 +194,7 @@
     cockpit.scale.set(0.82, 0.62, 0.42);
     cockpit.position.set(0, 0.76, 0.045);
     plane.add(cockpit);
-    plane.scale.setScalar(4.2);
+    plane.scale.setScalar(2.5);
     return plane;
   }
 
@@ -232,10 +215,10 @@
     const initial = routePosition(0);
     const next = routePosition(0.001);
     routePlane = { ...initial, bearing: bearingBetween(initial, next) };
-    globe = new GlobeConstructor(container, { animateIn: true, waitForGlobeReady: true })
-      .globeImageUrl(null)
+    globe = new GlobeConstructor(container, { animateIn: true, waitForGlobeReady: false })
+      .globeImageUrl('https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/export?bbox=-180,-85,180,85&bboxSR=4326&imageSR=4326&size=2048,1024&format=jpg&f=image')
       .bumpImageUrl(null)
-      .globeTileEngineUrl((x, y, level) => `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${level}/${y}/${x}`)
+      .globeTileEngineUrl((x, y, level) => `https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${level}/${y}/${x}`)
       .backgroundColor('rgba(0,0,0,0)')
       .showAtmosphere(true)
       .atmosphereColor('#62baff')
@@ -325,13 +308,6 @@
   document.getElementById('session-duration').textContent = duration[0] === 'flexible'
     ? 'Flexible focus block · starts at 1 hour'
     : `${duration[1]} focus block`;
-  customFocus.value = focusMin;
-  customShort.value = shortBreakMin;
-  customLong.value = longBreakMin;
-  customCycle.value = cycleLength;
-  presetButtons.forEach(button => button.classList.toggle('active', button.dataset.preset === 'custom'));
-  customPanel.classList.add('active');
-  positionPresetIndicator();
   setClock();
   initGlobe();
 
@@ -373,40 +349,6 @@
     setClock();
     status.textContent = mode === 'focus' ? 'Next focus block is ready.' : 'Break is ready. Start when you are ready.';
   });
-  function applyPreset(preset) {
-    presetButtons.forEach(button => button.classList.toggle('active', button.dataset.preset === preset));
-    customPanel.classList.toggle('active', preset === 'custom');
-    if (preset === '25') { focusMin = 25; shortBreakMin = 5; longBreakMin = 15; }
-    if (preset === '50') { focusMin = 50; shortBreakMin = 10; longBreakMin = 20; }
-    if (preset === '45') { focusMin = 45; shortBreakMin = 15; longBreakMin = 25; }
-    stopTimer();
-    focusSeconds = focusMin * 60;
-    focusElapsed = 0;
-    completedFocusSessions = 0;
-    setMode('focus');
-    customFocus.value = focusMin;
-    customShort.value = shortBreakMin;
-    customLong.value = longBreakMin;
-    customCycle.value = cycleLength;
-    document.getElementById('session-duration').textContent = `${focusMin} minute focus block`;
-    positionPresetIndicator();
-    setClock();
-    if (preset !== 'custom') status.textContent = 'Pomodoro preset updated.';
-  }
-  presetButtons.forEach(button => button.addEventListener('click', () => applyPreset(button.dataset.preset)));
-  window.addEventListener('resize', positionPresetIndicator);
-  [customFocus, customShort, customLong, customCycle].forEach(input => input.addEventListener('change', () => {
-    focusMin = Math.min(180, Math.max(1, Number(customFocus.value) || focusMin));
-    shortBreakMin = Math.min(60, Math.max(1, Number(customShort.value) || shortBreakMin));
-    longBreakMin = Math.min(120, Math.max(1, Number(customLong.value) || longBreakMin));
-    cycleLength = Math.min(12, Math.max(1, Number(customCycle.value) || cycleLength));
-    customFocus.value = focusMin;
-    customShort.value = shortBreakMin;
-    customLong.value = longBreakMin;
-    customCycle.value = cycleLength;
-    applyPreset('custom');
-    status.textContent = 'Custom timer settings updated.';
-  }));
   fullscreenButton.addEventListener('click', async () => {
     if (document.fullscreenElement) await document.exitFullscreen();
     else if (timerPanel.requestFullscreen) await timerPanel.requestFullscreen();

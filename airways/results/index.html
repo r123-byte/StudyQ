@@ -32,7 +32,7 @@
   <script src="../../page-intro.js?v=8" defer></script>
   <script src="../../js/language-picker.js" defer></script>
   <script src="../airways-data.js" defer></script>
-  <script src="https://cdn.jsdelivr.net/npm/globe.gl@2.46.2" defer></script>
+  <script src="./globe-loader.js" type="module"></script>
   <script src="./results.js" defer></script>
 </head>
 <body>
@@ -95,6 +95,7 @@
               <span id="route-position">Simulated position: at departure</span>
               <span id="route-progress-label">0% along route</span>
             </div>
+            <div class="globe-attribution"><span>Imagery</span><a href="https://www.arcgis.com/home/item.html?id=50c23e4987a44de4ab163e1baeab4a46" target="_blank" rel="noopener">© Esri, Vantor, Earthstar Geographics, and the GIS User Community</a></div>
             <p class="globe-disclaimer">The marker follows your study timer as a visual simulation. It does not show a real flight or live aircraft position. Drag to rotate; scroll or pinch to zoom.</p>
           </div>
 
@@ -104,12 +105,34 @@
             <p class="session-intro">Your route is set. Start your focus block whenever you’re ready.</p>
             <p class="session-route-label"><span id="origin-city"></span><span aria-hidden="true"> → </span><span id="destination-city"></span></p>
             <div class="session-duration" id="session-duration">60 minute focus block</div>
-            <div class="session-clock" id="session-time" role="timer" aria-live="off">60:00</div>
-            <progress class="session-progress" id="session-progress" max="3600" value="0" aria-label="Study session progress"></progress>
+            <div class="presets" role="group" aria-label="Focus and break presets">
+              <span class="preset-indicator" aria-hidden="true"></span>
+              <button class="preset-btn" type="button" data-preset="25">25 / 5</button>
+              <button class="preset-btn" type="button" data-preset="50">50 / 10</button>
+              <button class="preset-btn" type="button" data-preset="45">45 / 15</button>
+              <button class="preset-btn" type="button" data-preset="custom">Custom</button>
+            </div>
+            <div class="timer-card" id="timer-card">
+              <button class="timer-card-fullscreen" id="btn-fullscreen" type="button" aria-label="Fullscreen timer" title="Fullscreen timer">
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3"></path><path d="M21 8V5a2 2 0 0 0-2-2h-3"></path><path d="M3 16v3a2 2 0 0 0 2 2h3"></path><path d="M16 21h3a2 2 0 0 0 2-2v-3"></path></svg>
+              </button>
+              <div class="mode-label" id="mode-label"><svg id="mode-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v4"></path><path d="M12 18v4"></path><path d="M4.93 4.93l2.83 2.83"></path><path d="M16.24 16.24l2.83 2.83"></path><path d="M2 12h4"></path><path d="M18 12h4"></path><path d="M4.93 19.07l2.83-2.83"></path><path d="M16.24 7.76l2.83-2.83"></path></svg><span id="mode-text">Focus</span></div>
+              <div class="timer-display" id="session-time" role="timer" aria-live="off">60:00</div>
+              <div class="session-info"><div class="session-info-item"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg><span>Current time:</span><strong id="current-time">--:--</strong></div></div>
+            </div>
             <p class="session-status" id="session-status" role="status" aria-live="polite">Your focus session is ready.</p>
-            <div class="session-controls">
-              <button class="search-button" type="button" id="session-toggle">Start session</button>
-              <button class="ghost-button" type="button" id="session-reset">Reset timer</button>
+            <div class="controls">
+              <button class="btn btn-primary" type="button" id="session-toggle"><svg id="play-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"></polygon></svg><span id="play-text">Start</span></button>
+              <button class="btn btn-secondary" type="button" id="session-reset"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"></path><polyline points="3 4 3 10 9 10"></polyline></svg><span>Reset</span></button>
+              <button class="btn btn-skip" type="button" id="btn-skip"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="5 4 15 12 5 20 5 4"></polygon><line x1="19" y1="5" x2="19" y2="19"></line></svg><span>Skip</span></button>
+            </div>
+            <div class="custom-panel" id="custom-panel">
+              <div class="custom-grid">
+                <div class="custom-field"><label for="custom-focus">Focus (min)</label><input type="number" id="custom-focus" min="1" max="180" step="1"></div>
+                <div class="custom-field"><label for="custom-short">Short break (min)</label><input type="number" id="custom-short" min="1" max="60" step="1" value="5"></div>
+                <div class="custom-field"><label for="custom-long">Long break (min)</label><input type="number" id="custom-long" min="1" max="120" step="1" value="15"></div>
+                <div class="custom-field"><label for="custom-cycle">Focus sessions before long break</label><input type="number" id="custom-cycle" min="1" max="12" step="1" value="4"></div>
+              </div>
             </div>
           </div>
         </section>

@@ -7,8 +7,8 @@
   const MAP_PITCH = 35;            // 0 = straight top-down, higher = more tilted
   const PLANE_PIXEL_SPAN = 64;     // wingspan on screen (CSS px) when zoomed out
   const PLANE_REAL_SPAN_M = 45;    // wingspan in metres when zoomed in on a runway
-  const PLANE_MODEL_SPAN = 3.3;    // wingspan of the 3D model, in model units
-  const GROUND_OFFSET = 0.62;      // model units from the plane's centre to the bottom of its wheels
+  const PLANE_MODEL_SPAN = window.StudyQPlane?.SPAN || 3.3;
+  const GROUND_OFFSET = window.StudyQPlane?.GROUND_OFFSET || 0.62;
   const CRUISE_HEIGHT = 3.4;       // how high above its shadow the plane flies, in model units
   const RUNWAY_ZOOM = 16;          // map zoom while taking off and landing
   const TRAIL_PX = 220;            // length of the condensation trail on screen
@@ -381,6 +381,7 @@
     }
   }
   // ── 3D airliner ──────────────────────────────────────────────────────
+  // Used only if the optional model module did not load.
   // Nose points to +Y, wings lie in the XY plane, +Z is up. One model unit is roughly 11 m.
   function makePlaneModel(THREE) {
     const root = new THREE.Group();
@@ -561,7 +562,10 @@
         const fill = new THREE.DirectionalLight(0xa9d0ff, 0.9);
         fill.position.set(0.7, 0.6, 0.35).normalize();
         planeScene.add(fill);
-        model = makePlaneModel(THREE);
+        model = window.StudyQPlane ? window.StudyQPlane.create(THREE) : makePlaneModel(THREE);
+        if (window.StudyQPlane?.createEnvironment) {
+          planeScene.environment = window.StudyQPlane.createEnvironment(THREE, renderer);
+        }
         planeScene.add(model.root);
         const shadow = model.root.clone(true);
         const shadowMaterial = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.24, depthWrite: false, side: THREE.DoubleSide });

@@ -380,166 +380,7 @@
       setClock();
     }
   }
-  // ── 3D airliner ──────────────────────────────────────────────────────
-  // Used only if the optional model module did not load.
-  // Nose points to +Y, wings lie in the XY plane, +Z is up. One model unit is roughly 11 m.
-  function makePlaneModel(THREE) {
-    const root = new THREE.Group();
-    const side = THREE.DoubleSide; // the map's projection flips Y, so draw both faces
-    const paint = (color, metalness = 0.12, roughness = 0.42) => new THREE.MeshStandardMaterial({ color, metalness, roughness, side });
-    const white = paint('#f7fafd', 0.1, 0.34);
-    const grey = paint('#c8d4e0', 0.2, 0.45);
-    const dark = paint('#27384a', 0.3, 0.5);
-    const blue = paint('#1e63b0', 0.2, 0.38);
-    const glass = paint('#0d2740', 0.7, 0.12);
-    const metal = paint('#e3eaf1', 0.45, 0.32);
-    const rubber = paint('#151d27', 0, 0.85);
-    const parts = { strobes: [], beacons: [], gear: new THREE.Group() };
-    const noShadow = object => { object.userData.noShadow = true; return object; };
-
-    // Fuselage: a smooth lathe profile with a tapered nose and tail cone.
-    const profile = new THREE.SplineCurve([
-      [0, -1.84], [0.05, -1.78], [0.14, -1.5], [0.22, -1.1], [0.285, -0.6], [0.3, -0.1], [0.3, 0.9],
-      [0.285, 1.3], [0.22, 1.6], [0.11, 1.78], [0, 1.85]
-    ].map(([r, y]) => new THREE.Vector2(r, y))).getPoints(90);
-    root.add(new THREE.Mesh(new THREE.LatheGeometry(profile, 48), white));
-    const slice = (y0, y1, grow) => profile.filter(p => p.y >= y0 && p.y <= y1).map(p => new THREE.Vector2(p.x * grow, p.y));
-    root.add(noShadow(new THREE.Mesh(new THREE.LatheGeometry(slice(-1.35, 1.3, 1.006), 32, Math.PI - 1.05, 2.1), blue)));   // belly livery
-    root.add(noShadow(new THREE.Mesh(new THREE.LatheGeometry(slice(1.36, 1.68, 1.012), 20, -0.62, 1.24), glass)));         // windscreen
-    const windowGeometry = new THREE.BoxGeometry(0.014, 0.045, 0.05);
-    const windows = new THREE.InstancedMesh(windowGeometry, glass, 46);
-    const dummy = new THREE.Object3D();
-    let slot = 0;
-    for (let y = -0.8; y <= 0.95; y += 0.075) {
-      [-1, 1].forEach(sign => {
-        dummy.position.set(sign * 0.298, y, 0.06);
-        dummy.updateMatrix();
-        if (slot < 46) windows.setMatrixAt(slot++, dummy.matrix);
-      });
-    }
-    windows.count = slot;
-    noShadow(windows);
-    root.add(windows);
-
-    const extrude = (shape, depth) => new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: true, bevelSize: 0.008, bevelThickness: 0.008, bevelSegments: 1 });
-    const glowMaterial = color => new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.32, blending: THREE.AdditiveBlending, depthWrite: false });
-    const bulb = (color, radius = 0.055) => {
-      const group = new THREE.Group();
-      group.add(new THREE.Mesh(new THREE.SphereGeometry(radius, 12, 8), new THREE.MeshBasicMaterial({ color })));
-      group.add(new THREE.Mesh(new THREE.SphereGeometry(radius * 4, 12, 8), glowMaterial(color)));
-      return noShadow(group);
-    };
-
-    // Swept wing with dihedral, winglet, engine, pylon and a navigation light at the tip.
-    const wingShape = new THREE.Shape();
-    wingShape.moveTo(0.2, 0.42);
-    wingShape.lineTo(1.62, -0.62);
-    wingShape.lineTo(1.62, -0.84);
-    wingShape.lineTo(0.2, -0.5);
-    wingShape.closePath();
-    const wingGeometry = extrude(wingShape, 0.05);
-    const buildWing = (sign, navColor) => {
-      const wing = new THREE.Group();
-      const panel = new THREE.Mesh(wingGeometry, grey);
-      panel.position.z = -0.14;
-      wing.add(panel);
-      const winglet = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.22, 0.2), blue);
-      winglet.position.set(1.62, -0.72, -0.02);
-      winglet.rotation.y = 0.18;
-      wing.add(winglet);
-      const pylon = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.42, 0.22), grey);
-      pylon.position.set(0.64, 0.02, -0.2);
-      wing.add(pylon);
-      const nacelle = new THREE.Mesh(new THREE.CylinderGeometry(0.118, 0.1, 0.56, 28), metal);
-      nacelle.position.set(0.64, 0.12, -0.34);
-      wing.add(nacelle);
-      const intake = new THREE.Mesh(new THREE.CircleGeometry(0.098, 24), dark);
-      intake.rotation.x = -Math.PI / 2;
-      intake.position.set(0.64, 0.4, -0.34);
-      wing.add(noShadow(intake));
-      const exhaust = new THREE.Mesh(new THREE.ConeGeometry(0.075, 0.2, 20), dark);
-      exhaust.rotation.x = Math.PI;
-      exhaust.position.set(0.64, -0.26, -0.34);
-      wing.add(exhaust);
-      const nav = bulb(navColor);
-      nav.position.set(1.66, -0.66, -0.07);
-      wing.add(nav);
-      const strobe = bulb('#ffffff', 0.045);
-      strobe.position.set(1.64, -0.88, -0.1);
-      parts.strobes.push(strobe);
-      wing.add(strobe);
-      wing.rotation.y = -0.07 * sign;
-      wing.scale.x = sign;
-      return wing;
-    };
-    root.add(buildWing(1, '#26ff6a'));    // starboard (right): green
-    root.add(buildWing(-1, '#ff2b3d'));   // port (left): red
-
-    // Horizontal stabiliser and vertical fin.
-    const tailShape = new THREE.Shape();
-    tailShape.moveTo(0.1, 0.22);
-    tailShape.lineTo(0.78, -0.14);
-    tailShape.lineTo(0.78, -0.3);
-    tailShape.lineTo(0.1, -0.2);
-    tailShape.closePath();
-    const tailGeometry = extrude(tailShape, 0.035);
-    [1, -1].forEach(sign => {
-      const stab = new THREE.Mesh(tailGeometry, grey);
-      stab.position.set(0, -1.52, 0.04);
-      stab.rotation.y = -0.05 * sign;
-      stab.scale.x = sign;
-      root.add(stab);
-    });
-    const finShape = new THREE.Shape();
-    finShape.moveTo(0.18, -0.95);
-    finShape.lineTo(0.94, -1.62);
-    finShape.lineTo(0.94, -1.86);
-    finShape.lineTo(0.18, -1.86);
-    finShape.closePath();
-    const finGeometry = extrude(finShape, 0.04);
-    finGeometry.translate(0, 0, -0.02);
-    finGeometry.rotateY(-Math.PI / 2);
-    root.add(new THREE.Mesh(finGeometry, blue));
-
-    // Landing gear (hidden once airborne).
-    const wheel = (x, y, z, radius) => {
-      const w = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, 0.07, 16), rubber);
-      w.rotation.z = Math.PI / 2;
-      w.position.set(x, y, z);
-      return w;
-    };
-    const strut = (x, y, z0, z1) => {
-      const s = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, z0 - z1, 8), metal);
-      s.rotation.x = Math.PI / 2;
-      s.position.set(x, y, (z0 + z1) / 2);
-      return s;
-    };
-    [-1, 1].forEach(sign => {
-      parts.gear.add(strut(sign * 0.5, -0.12, -0.16, -0.5));
-      parts.gear.add(wheel(sign * 0.5 - 0.05, -0.12, -0.52, 0.1));
-      parts.gear.add(wheel(sign * 0.5 + 0.05, -0.12, -0.52, 0.1));
-    });
-    parts.gear.add(strut(0, 1.1, -0.22, -0.52));
-    parts.gear.add(wheel(0, 1.1, -0.53, 0.09));
-    noShadow(parts.gear);
-    root.add(parts.gear);
-
-    // Fuselage lights: red anti-collision beacons (top and belly), white tail light.
-    const topBeacon = bulb('#ff2b2b', 0.05);
-    topBeacon.position.set(0, 0.25, 0.31);
-    const bellyBeacon = bulb('#ff2b2b', 0.05);
-    bellyBeacon.position.set(0, 0.25, -0.31);
-    parts.beacons.push(topBeacon, bellyBeacon);
-    root.add(topBeacon, bellyBeacon);
-    const tailLight = bulb('#ffffff', 0.045);
-    tailLight.position.set(0, -1.87, 0.9);
-    root.add(tailLight);
-
-    root.traverse(object => { object.frustumCulled = false; });
-    return { root, parts };
-  }
-
-  // MapLibre custom layer: renders the plane (and its shadow) with Three.js in the map's own WebGL context.
+  // MapLibre custom layer: uses the supplied plane-model.js aircraft.
   function createPlaneLayer({ maplibregl, THREE }) {
     let camera;
     let planeScene;
@@ -562,10 +403,11 @@
         const fill = new THREE.DirectionalLight(0xa9d0ff, 0.9);
         fill.position.set(0.7, 0.6, 0.35).normalize();
         planeScene.add(fill);
-        model = window.StudyQPlane ? window.StudyQPlane.create(THREE) : makePlaneModel(THREE);
-        if (window.StudyQPlane?.createEnvironment) {
-          planeScene.environment = window.StudyQPlane.createEnvironment(THREE, renderer);
-        }
+        if (!window.StudyQPlane) throw new Error('The StudyQ Airways plane model did not load');
+        renderer = new THREE.WebGLRenderer({ canvas: mapInstance.getCanvas(), context: gl, antialias: true });
+        renderer.autoClear = false;
+        model = window.StudyQPlane.create(THREE);
+        planeScene.environment = window.StudyQPlane.createEnvironment(THREE, renderer);
         planeScene.add(model.root);
         const shadow = model.root.clone(true);
         const shadowMaterial = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.24, depthWrite: false, side: THREE.DoubleSide });
@@ -575,8 +417,6 @@
         });
         shadow.scale.z = 0.02;
         shadowScene.add(shadow);
-        renderer = new THREE.WebGLRenderer({ canvas: mapInstance.getCanvas(), context: gl, antialias: true });
-        renderer.autoClear = false;
       },
       render(gl, args) {
         if (!planeState) return;

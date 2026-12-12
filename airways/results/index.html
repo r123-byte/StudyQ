@@ -14,7 +14,7 @@
   <link rel="stylesheet" href="../../language-switcher.css">
   <link rel="stylesheet" href="../../site-navigation.css?v=14">
   <link rel="stylesheet" href="../../site-ui-consistency.css?v=11">
-  <link rel="stylesheet" href="../airways.css?v=2">
+  <link rel="stylesheet" href="../airways.css?v=3">
   <style>
     html.has-site-sidebar body { padding-left:calc(var(--site-sidebar-width) + 1.5rem) !important; background-image:none !important; }
     .top-bar .brand-icon, .top-bar .brand-mark { display:inline-flex !important; width:42px !important; height:42px !important; flex:0 0 42px !important; border:0 !important; border-radius:0 !important; background:transparent !important; box-shadow:none !important; animation:none !important; }
@@ -32,8 +32,8 @@
   <script src="../../page-intro.js?v=8" defer></script>
   <script src="../../js/language-picker.js" defer></script>
   <script src="../airways-data.js" defer></script>
-  <script src="./globe-loader.js?v=2" type="module"></script>
-  <script src="./results.js?v=2" defer></script>
+  <script src="./map-loader.js?v=1" type="module"></script>
+  <script src="./results.js?v=3" defer></script>
 </head>
 <body>
   <svg class="liquid-glass-filter" aria-hidden="true" focusable="false">
@@ -86,17 +86,17 @@
                 <p class="session-eyebrow">YOUR ROUTE · SIMULATED</p>
                 <h2><span id="origin-code">—</span><span aria-hidden="true"> → </span><span id="destination-code">—</span></h2>
               </div>
-              <button class="ghost-button globe-reset" type="button" id="globe-reset">Reset globe</button>
+              <button class="ghost-button globe-reset" type="button" id="globe-reset">Reset view</button>
             </header>
-            <div class="globe-stage" id="route-globe" role="region" aria-label="Interactive 3D globe showing your simulated route">
-              <div class="globe-fallback" id="globe-fallback">Loading the interactive globe…</div>
+            <div class="globe-stage" id="route-stage" role="region" aria-label="Interactive satellite map showing your simulated route">
+              <div class="route-map" id="route-map"></div>
+              <div class="globe-fallback" id="globe-fallback">Loading the satellite map…</div>
             </div>
             <div class="globe-route-caption">
               <span id="route-position">Simulated position: at departure</span>
               <span id="route-progress-label">0% along route</span>
             </div>
-            <div class="globe-attribution"><span>Imagery</span><a href="https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer" target="_blank" rel="noopener">© Esri, Vantor, Earthstar Geographics, and the GIS User Community</a></div>
-            <p class="globe-disclaimer">The marker follows your study timer as a visual simulation. It does not show a real flight or live aircraft position. Drag to rotate; scroll or pinch to zoom.</p>
+            <p class="globe-disclaimer">The marker follows your study timer as a visual simulation. It does not show a real flight or live aircraft position. Drag to pan; scroll or pinch to zoom; right-drag or Ctrl-drag to tilt and rotate.</p>
           </div>
 
           <div class="study-session-panel airways-panel" aria-labelledby="session-title">

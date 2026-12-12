@@ -235,6 +235,12 @@ body::before { content:""; display:block !important; position:fixed !important; 
 .globe-reset { flex:0 0 auto; min-height:40px; padding:0 .9rem; font-size:.82rem; }
 .globe-stage { position:relative; height:clamp(340px,42vw,560px); overflow:hidden; border:1px solid rgba(154,194,228,.18); border-radius:1.35rem; background:radial-gradient(ellipse at 50% 50%,rgba(15,69,117,.52),rgba(4,17,40,.92) 72%); touch-action:pan-y; }
 .globe-stage canvas { display:block; }
+.route-map { position:absolute; inset:0; }
+.globe-stage .maplibregl-ctrl-attrib { font-size:.68rem; }
+.route-pin { position:relative; width:14px; height:14px; --pin:#75e3ff; }
+.route-pin--destination { --pin:#f8d78c; }
+.route-pin-dot { display:block; width:14px; height:14px; border-radius:50%; background:var(--pin); border:2.5px solid #fff; box-shadow:0 0 0 4px rgba(0,0,0,.18),0 2px 8px rgba(0,0,0,.45); }
+.route-pin-label { position:absolute; left:50%; bottom:calc(100% + 8px); transform:translateX(-50%); padding:.18rem .5rem; border-radius:999px; background:rgba(6,22,44,.82); color:#eff9ff; font-size:.72rem; font-weight:700; line-height:1.2; letter-spacing:.04em; white-space:nowrap; pointer-events:none; }
 .globe-fallback { position:absolute; inset:0; z-index:1; display:grid; place-items:center; padding:2rem; color:#d5e9f8; text-align:center; }
 .globe-fallback[hidden] { display:none; }
 .globe-route-caption { display:flex; justify-content:space-between; gap:.8rem; margin:.85rem .25rem .25rem; color:#45647f; font-size:.82rem; font-weight:600; }

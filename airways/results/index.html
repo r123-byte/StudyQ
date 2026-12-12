@@ -14,7 +14,7 @@
   <link rel="stylesheet" href="../../language-switcher.css">
   <link rel="stylesheet" href="../../site-navigation.css?v=14">
   <link rel="stylesheet" href="../../site-ui-consistency.css?v=11">
-  <link rel="stylesheet" href="../airways.css?v=6">
+  <link rel="stylesheet" href="../airways.css?v=7">
   <style>
     html.has-site-sidebar body { padding-left:calc(var(--site-sidebar-width) + 1.5rem) !important; background-image:none !important; }
     .top-bar .brand-icon, .top-bar .brand-mark { display:inline-flex !important; width:42px !important; height:42px !important; flex:0 0 42px !important; border:0 !important; border-radius:0 !important; background:transparent !important; box-shadow:none !important; animation:none !important; }
@@ -34,7 +34,7 @@
   <script src="../airways-data.js" defer></script>
   <script src="../flight-history.js" defer></script>
   <script src="./map-loader.js?v=1" type="module"></script>
-  <script src="./results.js?v=4" defer></script>
+  <script src="./results.js?v=5" defer></script>
 </head>
 <body>
   <svg class="liquid-glass-filter" aria-hidden="true" focusable="false">
@@ -83,7 +83,7 @@
               <div>
                 <h2><span id="origin-code">—</span><span aria-hidden="true"> → </span><span id="destination-code">—</span></h2>
               </div>
-              <button class="ghost-button globe-reset" type="button" id="globe-reset">Reset view</button>
+              <button class="glass-button globe-reset" type="button" id="globe-reset">Reset view</button>
             </header>
             <div class="globe-stage" id="route-stage" role="region" aria-label="Interactive satellite map showing your simulated route">
               <div class="route-map" id="route-map"></div>
@@ -92,13 +92,11 @@
             <div class="globe-route-caption">
               <span id="route-progress-label">0% along route</span>
             </div>
-            <p class="globe-disclaimer">The marker follows your study timer as a visual simulation. It does not show a real flight or live aircraft position. Drag to pan; scroll or pinch to zoom; right-drag or Ctrl-drag to tilt and rotate.</p>
           </div>
 
           <div class="study-session-panel airways-panel" aria-labelledby="session-title">
             <h2 id="session-title">Ready for take-off?</h2>
             <p class="session-route-label"><span id="origin-city"></span><span aria-hidden="true"> → </span><span id="destination-city"></span></p>
-            <div class="session-duration" id="session-duration">60 minute focus block</div>
             <div class="timer-card" id="timer-card">
               <button class="timer-card-fullscreen" id="btn-fullscreen" type="button" aria-label="Fullscreen timer" title="Fullscreen timer">
                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3"></path><path d="M21 8V5a2 2 0 0 0-2-2h-3"></path><path d="M3 16v3a2 2 0 0 0 2 2h3"></path><path d="M16 21h3a2 2 0 0 0 2-2v-3"></path></svg>
@@ -112,7 +110,7 @@
               <button class="btn btn-secondary" type="button" id="btn-reset"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"></path><polyline points="3 4 3 10 9 10"></polyline></svg><span>Reset</span></button>
               <button class="btn btn-skip" type="button" id="btn-skip"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="5 4 15 12 5 20 5 4"></polygon><line x1="19" y1="5" x2="19" y2="19"></line></svg><span>Skip</span></button>
             </div>
-            <p class="session-status" id="session-status" role="status" aria-live="polite">Your focus session is ready.</p>
+            <p class="session-status" id="session-status" role="status" aria-live="polite"></p>
           </div>
         </section>
       </main>

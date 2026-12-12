@@ -16,7 +16,7 @@
   <link rel="stylesheet" href="../language-switcher.css">
   <link rel="stylesheet" href="../site-navigation.css?v=14">
   <link rel="stylesheet" href="../site-ui-consistency.css?v=11">
-  <link rel="stylesheet" href="./airways.css?v=6">
+  <link rel="stylesheet" href="./airways.css?v=7">
   <style>
     html.has-site-sidebar body { padding-left:calc(var(--site-sidebar-width) + 1.5rem) !important; background-image:none !important; }
     .top-bar .brand-icon, .top-bar .brand-mark { display:inline-flex !important; width:42px !important; height:42px !important; flex:0 0 42px !important; border:0 !important; border-radius:0 !important; background:transparent !important; box-shadow:none !important; animation:none !important; }
@@ -152,7 +152,7 @@
           <div class="form-bottom">
             <div class="actions">
             <button type="reset" class="ghost-button" id="reset-button">Reset</button>
-              <button class="search-button" type="submit">Start my study session</button>
+              <button class="search-button" type="submit">Find a flight</button>
             </div>
 
             <p class="form-status" id="search-status" role="status" aria-live="polite"></p>
@@ -415,7 +415,8 @@
           w.querySelectorAll('[role=option]').forEach(o=>o.setAttribute('aria-selected','false'));
         });
         
-        choose(document.querySelector('[data-select="duration"]'),'60','1 hour');
+      const defaultDuration=values.duration.find(([value])=>value==='60');
+      choose(document.querySelector('[data-select="duration"]'),'60',defaultDuration?.[1]||'1 hour');
 
         const status=document.getElementById('search-status');
         status.dataset.state='info';status.textContent='Preferences reset.';
@@ -449,7 +450,7 @@
         destination:state.destination,
         duration:state.duration
       });
-      location.assign(`results/?${params}`);
+      location.assign(`boarding/?${params}`);
     });
 
     const flightDecoration=document.querySelector('.flight-decoration');
@@ -523,13 +524,16 @@
     });
 
     const airportByCode=code=>data.airports.find(a=>a.code===code);
-    const durationLabel=value=>(data.options.duration.find(([v])=>v===value)||[,'1 hour'])[1];
+    const durationLabel=(flight)=>{
+      if(flight.duration==='real')return `Real flight time · ${data.formatMinutes(Math.round((flight.total||3600)/60))}`;
+      return (data.options.duration.find(([v])=>v===flight.duration)||[,'1 hour'])[1];
+    };
     const el=(tag,className,text)=>{const node=document.createElement(tag);if(className)node.className=className;if(text!==undefined)node.textContent=text;return node;};
     const icon=path=>{const s=document.createElementNS('http://www.w3.org/2000/svg','svg');s.setAttribute('viewBox','0 0 24 24');s.setAttribute('fill','none');s.setAttribute('stroke','currentColor');s.setAttribute('stroke-linecap','round');s.setAttribute('stroke-linejoin','round');s.setAttribute('aria-hidden','true');s.innerHTML=path;return s;};
     const flightUrl=(flight,resume)=>{
       const params=new URLSearchParams({origin:flight.origin,destination:flight.destination,duration:flight.duration});
       if(resume)params.set('flight',flight.id);
-      return `results/?${params}`;
+      return `${resume?'results':'boarding'}/?${params}`;
     };
     const formatDate=ms=>new Intl.DateTimeFormat(document.documentElement.lang||undefined,{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}).format(new Date(ms));
 
@@ -567,7 +571,7 @@
         route.append(el('span','flight-codes',`${from.code} → ${to.code}`),el('span','flight-cities',`${from.city} to ${to.city}`));
 
         const meta=el('div','flight-meta');
-        meta.append(el('span',`flight-status ${flight.status}`,flight.status==='ongoing'?'Ongoing':'Completed'),el('span','',durationLabel(flight.duration)),el('span','',formatDate(flight.updatedAt)));
+        meta.append(el('span',`flight-status ${flight.status}`,flight.status==='ongoing'?'Ongoing':'Completed'),el('span','',durationLabel(flight)),el('span','',formatDate(flight.updatedAt)));
 
         const progress=el('div','flight-progress');
         const track=el('div','flight-progress-track');

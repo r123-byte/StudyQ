@@ -5,13 +5,16 @@
   const MAPTILER_KEY = window.STUDYQ_MAPTILER_KEY || 'wpHi9HK9fpZNH86BB5Wy';
   const SATELLITE_TILES = `https://api.maptiler.com/tiles/satellite-v2/{z}/{x}/{y}.jpg?key=${MAPTILER_KEY}`;
   const MAP_PITCH = 35;            // 0 = straight top-down, higher = more tilted
-  const PLANE_PIXEL_SPAN = 64;     // wingspan on screen, in CSS pixels (constant at every zoom)
-  const PLANE_MODEL_SPAN = 2.8;    // wingspan of the model below, in model units
-  const ROUTE_STEPS = 256;         // resolution of the great-circle path
+  const PLANE_PIXEL_SPAN = 64;     // wingspan on screen (CSS px) when zoomed out
+  const PLANE_REAL_SPAN_M = 45;    // wingspan in metres when zoomed in on a runway
+  const PLANE_MODEL_SPAN = 3.3;    // wingspan of the 3D model, in model units
+  const GROUND_OFFSET = 0.62;      // model units from the plane's centre to the bottom of its wheels
+  const CRUISE_HEIGHT = 3.4;       // how high above its shadow the plane flies, in model units
+  const RUNWAY_ZOOM = 16;          // map zoom while taking off and landing
+  const TRAIL_PX = 220;            // length of the condensation trail on screen
 
   const data = window.StudyQAirways;
   const query = new URLSearchParams(location.search);
-  const flights = window.StudyQFlights;
   const origin = data.airports.find(item => item.code === query.get('origin'));
   const destination = data.airports.find(item => item.code === query.get('destination'));
   const duration = data.options.duration.find(([value]) => value === query.get('duration'));
@@ -29,10 +32,10 @@
   const skipButton = document.getElementById('btn-skip');
   const currentTime = document.getElementById('current-time');
   const fallback = document.getElementById('globe-fallback');
-  const positionLabel = document.getElementById('route-position');
+  const flights = window.StudyQFlights;
   const routeProgressLabel = document.getElementById('route-progress-label');
   let interval;
-  let totalSeconds = duration && duration[0] !== 'flexible' ? Number(duration[0]) * 60 : 60 * 60;
+  let totalSeconds = 60 * 60;
   let focusSeconds = totalSeconds;
   let focusElapsed = 0;
   let focusMin = focusSeconds / 60;
@@ -43,15 +46,19 @@
   let mode = 'focus';
   let remainingSeconds = totalSeconds;
   let endAt = 0;
+  let flightId = null;
   let map;
   let mapLibs;
   let mapReady = false;
-  let routePath = [];
+  let flightPath = null;
   let planeState = null;
   let currentFraction = 0;
   let fitRoute = () => {};
-  let currentFlightId = null;
-  let lastHistorySaveAt = 0;
+  let fitCam = null;
+  let autoCamera = true;
+  let lastPct = -1;
+  let lastFrame = 0;
+  let lastSourceUpdate = 0;
 
   function formatTime(seconds) {
     const hours = Math.floor(seconds / 3600);
@@ -63,140 +70,273 @@
     window.clearInterval(interval);
     interval = undefined;
   }
-  function activeRouteElapsed() {
-    return Math.max(0, Math.min(focusSeconds,
-      focusElapsed + (mode === 'focus' ? totalSeconds - remainingSeconds : 0)));
-  }
-  function rememberFlightId(id) {
-    const url = new URL(location.href);
-    if (id) url.searchParams.set('flight', id);
-    else url.searchParams.delete('flight');
-    history.replaceState(null, '', url);
-  }
-  function ensureFlightRecord() {
-    if (!flights) return null;
-    const existing = currentFlightId && flights.get(currentFlightId);
-    if (existing?.status === 'ongoing') return existing;
-    const record = flights.create({
-      origin: origin.code,
-      destination: destination.code,
-      duration: duration[0],
-      total: focusSeconds,
-      elapsed: activeRouteElapsed(),
-      status: 'ongoing'
-    });
-    currentFlightId = record.id;
-    rememberFlightId(record.id);
-    return record;
-  }
-  function saveFlightProgress(completed = false) {
-    if (!currentFlightId || !flights) return;
-    const record = flights.get(currentFlightId);
-    if (!record) return;
-    if (record.status === 'completed' && !completed) return;
-    flights.update(currentFlightId, {
-      elapsed: activeRouteElapsed(),
-      total: focusSeconds,
-      status: completed ? 'completed' : 'ongoing'
-    });
-    lastHistorySaveAt = Date.now();
-  }
-  function restoreFlightRecord() {
-    const id = query.get('flight');
-    if (!id || !flights) return;
-    const record = flights.get(id);
-    if (!record || record.status !== 'ongoing' || record.origin !== origin.code || record.destination !== destination.code) {
-      rememberFlightId(null);
-      return;
-    }
-    currentFlightId = record.id;
-    focusElapsed = Math.min(focusSeconds, Math.max(0, Number(record.elapsed) || 0));
-    const remaining = Math.max(0, focusSeconds - focusElapsed);
-    if (remaining > 0) {
-      totalSeconds = remaining;
-      remainingSeconds = remaining;
-    } else {
-      remainingSeconds = 0;
-      saveFlightProgress(true);
-    }
-  }
-  function routePosition(fraction) {
-    const rad = value => value * Math.PI / 180;
-    const deg = value => value * 180 / Math.PI;
-    const lat1 = rad(origin.lat);
-    const lon1 = rad(origin.lon);
-    const lat2 = rad(destination.lat);
-    const lon2 = rad(destination.lon);
-    const start = [Math.cos(lat1) * Math.cos(lon1), Math.sin(lat1), Math.cos(lat1) * Math.sin(lon1)];
-    const end = [Math.cos(lat2) * Math.cos(lon2), Math.sin(lat2), Math.cos(lat2) * Math.sin(lon2)];
-    const dot = Math.max(-1, Math.min(1, start[0] * end[0] + start[1] * end[1] + start[2] * end[2]));
-    const omega = Math.acos(dot);
-    if (omega < 1e-6) return { lat: origin.lat, lng: origin.lon };
-    const scaleA = Math.sin((1 - fraction) * omega) / Math.sin(omega);
-    const scaleB = Math.sin(fraction * omega) / Math.sin(omega);
-    const x = scaleA * start[0] + scaleB * end[0];
-    const y = scaleA * start[1] + scaleB * end[1];
-    const z = scaleA * start[2] + scaleB * end[2];
-    return { lat: deg(Math.atan2(y, Math.sqrt(x * x + z * z))), lng: deg(Math.atan2(z, x)) };
+  // ── Geometry helpers ─────────────────────────────────────────────────
+  const EARTH_M = 6371008.8;
+  const rad = value => value * Math.PI / 180;
+  const deg = value => value * 180 / Math.PI;
+  const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const smoothstep = value => { const t = clamp(value, 0, 1); return t * t * (3 - 2 * t); };
+  const angleDiff = (a, b) => ((((b - a) % 360) + 540) % 360) - 180;
+  const lerpAngle = (a, b, t) => (a + angleDiff(a, b) * t + 360) % 360;
+
+  function haversineM(a, b) {
+    const dLat = rad(b.lat - a.lat);
+    const dLng = rad(b.lng - a.lng);
+    const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLng / 2) ** 2;
+    return 2 * EARTH_M * Math.asin(Math.min(1, Math.sqrt(h)));
   }
   function bearingBetween(from, to) {
-    const rad = value => value * Math.PI / 180;
     const lat1 = rad(from.lat);
     const lat2 = rad(to.lat);
     const deltaLng = rad(to.lng - from.lng);
     const y = Math.sin(deltaLng) * Math.cos(lat2);
     const x = Math.cos(lat1) * Math.sin(lat2) - Math.sin(lat1) * Math.cos(lat2) * Math.cos(deltaLng);
-    return (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
+    return (deg(Math.atan2(y, x)) + 360) % 360;
   }
-  function buildRoutePath() {
-    const points = [];
-    let previous = origin.lon;
-    for (let i = 0; i <= ROUTE_STEPS; i += 1) {
-      const point = routePosition(i / ROUTE_STEPS);
-      let lng = point.lng;
-      // Keep longitudes continuous so routes crossing the antimeridian (e.g. JFK → HND) draw correctly.
-      while (lng - previous > 180) lng -= 360;
-      while (lng - previous < -180) lng += 360;
-      points.push({ lat: point.lat, lng });
-      previous = lng;
+  function gcPoint(p1, p2, fraction) {
+    const lat1 = rad(p1.lat);
+    const lon1 = rad(p1.lng);
+    const lat2 = rad(p2.lat);
+    const lon2 = rad(p2.lng);
+    const start = [Math.cos(lat1) * Math.cos(lon1), Math.sin(lat1), Math.cos(lat1) * Math.sin(lon1)];
+    const end = [Math.cos(lat2) * Math.cos(lon2), Math.sin(lat2), Math.cos(lat2) * Math.sin(lon2)];
+    const dot = clamp(start[0] * end[0] + start[1] * end[1] + start[2] * end[2], -1, 1);
+    const omega = Math.acos(dot);
+    if (omega < 1e-9) return { lat: p1.lat, lng: p1.lng };
+    const scaleA = Math.sin((1 - fraction) * omega) / Math.sin(omega);
+    const scaleB = Math.sin(fraction * omega) / Math.sin(omega);
+    const x = scaleA * start[0] + scaleB * end[0];
+    const y = scaleA * start[1] + scaleB * end[1];
+    const z = scaleA * start[2] + scaleB * end[2];
+    return { lat: deg(Math.atan2(y, Math.hypot(x, z))), lng: deg(Math.atan2(z, x)) };
+  }
+  // Small flat "local plane" around an airport, in metres (x = east, y = north).
+  const toLocal = (ref, p) => ({ x: rad(p.lng - ref.lng) * EARTH_M * Math.cos(rad(ref.lat)), y: rad(p.lat - ref.lat) * EARTH_M });
+  const fromLocal = (ref, q) => ({ lat: ref.lat + deg(q.y / EARTH_M), lng: ref.lng + deg(q.x / (EARTH_M * Math.cos(rad(ref.lat)))) });
+  const headingVector = heading => ({ x: Math.sin(rad(heading)), y: Math.cos(rad(heading)) });
+
+  // Picks the runway end that points closest to the wanted heading (preferring long runways).
+  function pickRunway(airport, wantedHeading) {
+    const ref = { lat: airport.lat, lng: airport.lon };
+    let best = null;
+    (airport.runways || []).forEach(runway => {
+      [[runway.a, runway.b, runway.le], [runway.b, runway.a, runway.he]].forEach(([from, to, name]) => {
+        const start = { lat: from[0], lng: from[1] };
+        const end = { lat: to[0], lng: to[1] };
+        const heading = bearingBetween(start, end);
+        const score = Math.abs(angleDiff(heading, wantedHeading)) - Math.min(runway.len, 4000) / 4000 * 8;
+        if (!best || score < best.score) best = { start, end, heading, name, score };
+      });
+    });
+    if (best) return best;
+    const v = headingVector(wantedHeading);
+    return { start: fromLocal(ref, { x: -v.x * 1500, y: -v.y * 1500 }), end: fromLocal(ref, { x: v.x * 1500, y: v.y * 1500 }), heading: wantedHeading, name: '', score: 0 };
+  }
+  function sampleBezier(ref, p0, t0, p3, t3, stepM) {
+    const dist = Math.hypot(p3.x - p0.x, p3.y - p0.y);
+    const k = dist * 0.45;
+    const c1 = { x: p0.x + t0.x * k, y: p0.y + t0.y * k };
+    const c2 = { x: p3.x - t3.x * k, y: p3.y - t3.y * k };
+    const n = Math.max(12, Math.ceil(dist / stepM));
+    const out = [];
+    for (let i = 1; i <= n; i += 1) {
+      const u = i / n;
+      const m = 1 - u;
+      out.push(fromLocal(ref, {
+        x: m * m * m * p0.x + 3 * m * m * u * c1.x + 3 * m * u * u * c2.x + u * u * u * p3.x,
+        y: m * m * m * p0.y + 3 * m * m * u * c1.y + 3 * m * u * u * c2.y + u * u * u * p3.y
+      }));
     }
-    return points;
+    return out;
   }
-  function pathPoint(fraction) {
-    const clamped = Math.min(1, Math.max(0, fraction));
-    const scaled = clamped * ROUTE_STEPS;
-    const index = Math.min(ROUTE_STEPS - 1, Math.floor(scaled));
-    const t = scaled - index;
-    const a = routePath[index];
-    const b = routePath[index + 1];
-    return { lat: a.lat + (b.lat - a.lat) * t, lng: a.lng + (b.lng - a.lng) * t };
+
+  // Builds the whole flight: runway roll, climb-out, great-circle cruise, approach, landing and roll-out.
+  function buildFlightPath() {
+    const o = { lat: origin.lat, lng: origin.lon };
+    const d = { lat: destination.lat, lng: destination.lon };
+    const dep = pickRunway(origin, bearingBetween(o, d));
+    const arr = pickRunway(destination, (bearingBetween(d, o) + 180) % 360);
+    const pts = [];
+
+    const A = toLocal(o, dep.start);
+    const B = toLocal(o, dep.end);
+    const L1 = Math.hypot(B.x - A.x, B.y - A.y);
+    const u1 = { x: (B.x - A.x) / L1, y: (B.y - A.y) / L1 };
+    for (let s = 0; s < L1; s += 50) pts.push(fromLocal(o, { x: A.x + u1.x * s, y: A.y + u1.y * s }));
+    for (let s = 0; s <= 8000; s += 250) pts.push(fromLocal(o, { x: B.x + u1.x * s, y: B.y + u1.y * s }));
+    const climbEnd = { x: B.x + u1.x * 8000, y: B.y + u1.y * 8000 };
+    const C = fromLocal(o, climbEnd);
+
+    const T = toLocal(d, arr.start);
+    const Z = toLocal(d, arr.end);
+    const L2 = Math.hypot(Z.x - T.x, Z.y - T.y);
+    const u2 = { x: (Z.x - T.x) / L2, y: (Z.y - T.y) / L2 };
+    const F = { x: T.x - u2.x * 14000, y: T.y - u2.y * 14000 };
+    const Fll = fromLocal(d, F);
+
+    const total = haversineM(C, Fll);
+    const turn = Math.min(40000, total * 0.28);
+    const fD = turn / total;
+    const fE = 1 - turn / total;
+    const eps = 2000 / total;
+    const D = gcPoint(C, Fll, fD);
+    const E = gcPoint(C, Fll, fE);
+    const bearingD = bearingBetween(D, gcPoint(C, Fll, fD + eps));
+    const bearingE = bearingBetween(gcPoint(C, Fll, fE - eps), E);
+
+    pts.push(...sampleBezier(o, climbEnd, u1, toLocal(o, D), headingVector(bearingD), 400));
+    const iD = pts.length - 1;
+    const cruiseSteps = clamp(Math.ceil(haversineM(D, E) / 8000), 40, 1500);
+    for (let i = 1; i <= cruiseSteps; i += 1) pts.push(gcPoint(D, E, i / cruiseSteps));
+    const iE = pts.length - 1;
+    pts.push(...sampleBezier(d, toLocal(d, E), headingVector(bearingE), F, u2, 400));
+    for (let s = 250; s <= 14000; s += 250) pts.push(fromLocal(d, { x: F.x + u2.x * s, y: F.y + u2.y * s }));
+    const iT = pts.length - 1;
+    for (let s = 50; s <= L2 * 0.85; s += 50) pts.push(fromLocal(d, { x: T.x + u2.x * s, y: T.y + u2.y * s }));
+
+    // Keep longitudes continuous so routes over the antimeridian (e.g. JFK to HND) draw correctly.
+    let previous = pts[0].lng;
+    pts.forEach(point => {
+      while (point.lng - previous > 180) point.lng -= 360;
+      while (point.lng - previous < -180) point.lng += 360;
+      previous = point.lng;
+    });
+
+    const cum = [0];
+    for (let i = 1; i < pts.length; i += 1) cum[i] = cum[i - 1] + haversineM(pts[i - 1], pts[i]);
+    const head = pts.map((point, i) => bearingBetween(point, pts[Math.min(i + 1, pts.length - 1)]));
+    head[head.length - 1] = head[head.length - 2];
+
+    const dLift = L1 * 0.72;
+    const dRotate = L1 * 0.6;
+    const dD = cum[iD];
+    const dE = cum[iE];
+    const dTouch = cum[iT] + 450;
+    const alt = [];
+    const pitch = [];
+    cum.forEach(dist => {
+      let a = 0;
+      let p = 0;
+      if (dist < dLift) {
+        p = dist > dRotate ? 10 * smoothstep((dist - dRotate) / (dLift - dRotate)) : 0;
+      } else if (dist < dD) {
+        const t = (dist - dLift) / (dD - dLift);
+        a = smoothstep(t);
+        p = lerp(10, 0, smoothstep(t));
+      } else if (dist <= dE) {
+        a = 1;
+      } else if (dist < dTouch) {
+        const t = (dist - dE) / (dTouch - dE);
+        a = Math.pow(1 - t, 1.25);
+        p = t < 0.88 ? -2.5 * Math.sin(Math.PI * Math.min(1, t / 0.88)) : lerp(0, 4, smoothstep((t - 0.88) / 0.12));
+      } else {
+        p = 4 * (1 - smoothstep((dist - dTouch) / 300));
+      }
+      alt.push(a);
+      pitch.push(p);
+    });
+
+    // Bank angle follows how quickly the heading changes, smoothed so turns look gentle.
+    let bank = head.map((h, i) => {
+      const lo = Math.max(0, i - 2);
+      const hi = Math.min(head.length - 1, i + 2);
+      const km = Math.max(0.05, (cum[hi] - cum[lo]) / 1000);
+      return clamp(angleDiff(head[lo], head[hi]) / km * 9, -25, 25) * smoothstep(alt[i] / 0.1);
+    });
+    for (let pass = 0; pass < 3; pass += 1) {
+      bank = bank.map((value, i) => {
+        let sum = 0;
+        let count = 0;
+        for (let j = Math.max(0, i - 2); j <= Math.min(bank.length - 1, i + 2); j += 1) { sum += bank[j]; count += 1; }
+        return sum / count;
+      });
+    }
+
+    // Time split: take-off and landing get their own slices of the timer, cruise gets the rest.
+    const w1 = clamp(clamp(focusSeconds * 0.06, 60, 240) / focusSeconds, 0.001, 0.2);
+    const w3 = clamp(clamp(focusSeconds * 0.07, 70, 270) / focusSeconds, 0.001, 0.22);
+    return { pts, cum, head, alt, pitch, bank, dD, dE, w1, w3, end: cum[cum.length - 1], depRunway: dep.name, arrRunway: arr.name };
+  }
+
+  // Maps timer progress (0..1) to a distance along the flight: accelerate on take-off, decelerate on landing.
+  function distanceAt(fraction) {
+    const f = clamp(fraction, 0, 1);
+    if (f <= flightPath.w1) return flightPath.dD * Math.pow(f / flightPath.w1, 1.6);
+    if (f >= 1 - flightPath.w3) {
+      const u = clamp((f - (1 - flightPath.w3)) / flightPath.w3, 0, 1);
+      return flightPath.dE + (flightPath.end - flightPath.dE) * (1 - Math.pow(1 - u, 1.6));
+    }
+    return flightPath.dD + (flightPath.dE - flightPath.dD) * ((f - flightPath.w1) / (1 - flightPath.w1 - flightPath.w3));
+  }
+  function stateAtDistance(distance) {
+    const { pts, cum, head, alt, pitch, bank } = flightPath;
+    const dist = clamp(distance, 0, flightPath.end);
+    let lo = 0;
+    let hi = cum.length - 1;
+    while (hi - lo > 1) {
+      const mid = (lo + hi) >> 1;
+      if (cum[mid] <= dist) lo = mid; else hi = mid;
+    }
+    const t = clamp((dist - cum[lo]) / ((cum[hi] - cum[lo]) || 1), 0, 1);
+    return {
+      lat: lerp(pts[lo].lat, pts[hi].lat, t),
+      lng: lerp(pts[lo].lng, pts[hi].lng, t),
+      alt: lerp(alt[lo], alt[hi], t),
+      pitch: lerp(pitch[lo], pitch[hi], t),
+      bank: lerp(bank[lo], bank[hi], t),
+      heading: lerpAngle(head[lo], head[hi], t),
+      dist,
+      index: lo
+    };
+  }
+  // Exact progress, even between the timer's one-second ticks.
+  function liveFraction() {
+    if (interval && mode === 'focus') {
+      const remaining = Math.max(0, (endAt - Date.now()) / 1000);
+      return clamp((focusElapsed + totalSeconds - remaining) / focusSeconds, 0, 1);
+    }
+    return currentFraction;
+  }
+  function setProgressLabel(fraction) {
+    const pct = Math.round(fraction * 100);
+    if (pct === lastPct) return;
+    lastPct = pct;
+    routeProgressLabel.textContent = `${pct}% along route`;
   }
   function updateMap(fraction) {
     currentFraction = fraction;
-    const pct = Math.round(fraction * 100);
-    routeProgressLabel.textContent = `${pct}% along route`;
-    if (positionLabel) {
-      positionLabel.textContent = fraction <= 0
-        ? 'Simulated position: at departure'
-        : fraction >= 1
-          ? 'Simulated position: at destination'
-          : 'Simulated position: underway';
-    }
-    if (!mapReady) return;
-    const position = pathPoint(fraction);
-    const ahead = pathPoint(Math.min(1, fraction + 0.004));
-    const behind = pathPoint(Math.max(0, fraction - 0.004));
-    planeState = { ...position, bearing: bearingBetween(behind, ahead) };
-    const flown = routePath.slice(0, Math.floor(fraction * ROUTE_STEPS) + 1).map(p => [p.lng, p.lat]);
-    flown.push([position.lng, position.lat]);
-    map.getSource('route-flown').setData({ type: 'Feature', geometry: { type: 'LineString', coordinates: flown }, properties: {} });
-    map.getSource('plane-shadow').setData({ type: 'Feature', geometry: { type: 'Point', coordinates: [position.lng, position.lat] }, properties: {} });
-    map.triggerRepaint();
+    setProgressLabel(fraction);
+  }
+  function flightParams(withFlight) {
+    const params = new URLSearchParams({ origin: origin.code, destination: destination.code, duration: duration[0] });
+    if (withFlight && flightId) params.set('flight', flightId);
+    return params;
+  }
+  function persistFlight(routeElapsed) {
+    if (!flights || !flightId) return;
+    const record = flights.get(flightId);
+    if (!record || record.status === 'completed') return;
+    const done = routeElapsed >= focusSeconds;
+    flights.update(flightId, { elapsed: Math.floor(routeElapsed), status: done ? 'completed' : 'ongoing' });
+  }
+  function updateFlightProgress() {
+    if (mode === 'focus') persistFlight(focusElapsed + totalSeconds - remainingSeconds);
+  }
+  function startFlightRecord() {
+    if (!flights || flightId) return;
+    flightId = flights.create({ origin: origin.code, destination: destination.code, duration: duration[0], total: focusSeconds });
+    window.history.replaceState(null, '', `?${flightParams(true)}`);
   }
   function setClock() {
-    clock.textContent = formatTime(remainingSeconds);
-    const routeElapsed = activeRouteElapsed();
+    const timeText = formatTime(remainingSeconds);
+    clock.textContent = timeText;
+    // Width of the text in em (digits are wider than colons) so the timer can shrink to fit its card.
+    const digitCount = (timeText.match(/\d/g) || []).length;
+    clock.style.setProperty('--timer-em', (digitCount * 0.6 + (timeText.length - digitCount) * 0.34).toFixed(2));
+    const routeElapsed = Math.min(focusSeconds, focusElapsed + (mode === 'focus' ? totalSeconds - remainingSeconds : 0));
     updateMap(routeElapsed / focusSeconds);
+    persistFlight(routeElapsed);
     const now = new Date();
     currentTime.textContent = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
     const running = Boolean(interval);
@@ -221,7 +361,6 @@
   function tick() {
     remainingSeconds = Math.max(0, Math.ceil((endAt - Date.now()) / 1000));
     setClock();
-    if (Date.now() - lastHistorySaveAt >= 10000) saveFlightProgress();
     if (remainingSeconds === 0) {
       stopTimer();
       if (mode === 'focus') {
@@ -239,114 +378,241 @@
         }
       }
       setClock();
-      if (mode !== 'focus' && focusElapsed >= focusSeconds) saveFlightProgress(true);
-      else saveFlightProgress();
     }
   }
+  // ── 3D airliner ──────────────────────────────────────────────────────
+  // Nose points to +Y, wings lie in the XY plane, +Z is up. One model unit is roughly 11 m.
   function makePlaneModel(THREE) {
-    const plane = new THREE.Group();
+    const root = new THREE.Group();
     const side = THREE.DoubleSide; // the map's projection flips Y, so draw both faces
-    const bodyMaterial = new THREE.MeshStandardMaterial({ color: '#f4f8fc', metalness: 0.25, roughness: 0.4, side });
-    const wingMaterial = new THREE.MeshStandardMaterial({ color: '#d5e2ee', metalness: 0.25, roughness: 0.45, side });
-    const engineMaterial = new THREE.MeshStandardMaterial({ color: '#5d7a94', metalness: 0.5, roughness: 0.38, side });
-    const accentMaterial = new THREE.MeshStandardMaterial({ color: '#2f8fe0', metalness: 0.3, roughness: 0.35, side });
-    const glassMaterial = new THREE.MeshStandardMaterial({ color: '#43bce8', metalness: 0.5, roughness: 0.18, emissive: '#0c3856', emissiveIntensity: 0.35, side });
+    const paint = (color, metalness = 0.12, roughness = 0.42) => new THREE.MeshStandardMaterial({ color, metalness, roughness, side });
+    const white = paint('#f7fafd', 0.1, 0.34);
+    const grey = paint('#c8d4e0', 0.2, 0.45);
+    const dark = paint('#27384a', 0.3, 0.5);
+    const blue = paint('#1e63b0', 0.2, 0.38);
+    const glass = paint('#0d2740', 0.7, 0.12);
+    const metal = paint('#e3eaf1', 0.45, 0.32);
+    const rubber = paint('#151d27', 0, 0.85);
+    const parts = { strobes: [], beacons: [], gear: new THREE.Group() };
+    const noShadow = object => { object.userData.noShadow = true; return object; };
 
-    // Nose points to +Y (north before rotation), wings lie in the XY plane, +Z is up.
-    const fuselage = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 1.75, 20), bodyMaterial);
-    plane.add(fuselage);
-    const nose = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.32, 20), bodyMaterial);
-    nose.position.y = 1.035;
-    plane.add(nose);
-    const tailCone = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.42, 20), bodyMaterial);
-    tailCone.rotation.z = Math.PI;
-    tailCone.position.y = -1.085;
-    plane.add(tailCone);
+    // Fuselage: a smooth lathe profile with a tapered nose and tail cone.
+    const profile = new THREE.SplineCurve([
+      [0, -1.84], [0.05, -1.78], [0.14, -1.5], [0.22, -1.1], [0.285, -0.6], [0.3, -0.1], [0.3, 0.9],
+      [0.285, 1.3], [0.22, 1.6], [0.11, 1.78], [0, 1.85]
+    ].map(([r, y]) => new THREE.Vector2(r, y))).getPoints(90);
+    root.add(new THREE.Mesh(new THREE.LatheGeometry(profile, 48), white));
+    const slice = (y0, y1, grow) => profile.filter(p => p.y >= y0 && p.y <= y1).map(p => new THREE.Vector2(p.x * grow, p.y));
+    root.add(noShadow(new THREE.Mesh(new THREE.LatheGeometry(slice(-1.35, 1.3, 1.006), 32, Math.PI - 1.05, 2.1), blue)));   // belly livery
+    root.add(noShadow(new THREE.Mesh(new THREE.LatheGeometry(slice(1.36, 1.68, 1.012), 20, -0.62, 1.24), glass)));         // windscreen
+    const windowGeometry = new THREE.BoxGeometry(0.014, 0.045, 0.05);
+    const windows = new THREE.InstancedMesh(windowGeometry, glass, 46);
+    const dummy = new THREE.Object3D();
+    let slot = 0;
+    for (let y = -0.8; y <= 0.95; y += 0.075) {
+      [-1, 1].forEach(sign => {
+        dummy.position.set(sign * 0.298, y, 0.06);
+        dummy.updateMatrix();
+        if (slot < 46) windows.setMatrixAt(slot++, dummy.matrix);
+      });
+    }
+    windows.count = slot;
+    noShadow(windows);
+    root.add(windows);
 
+    const extrude = (shape, depth) => new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: true, bevelSize: 0.008, bevelThickness: 0.008, bevelSegments: 1 });
+    const glowMaterial = color => new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.32, blending: THREE.AdditiveBlending, depthWrite: false });
+    const bulb = (color, radius = 0.055) => {
+      const group = new THREE.Group();
+      group.add(new THREE.Mesh(new THREE.SphereGeometry(radius, 12, 8), new THREE.MeshBasicMaterial({ color })));
+      group.add(new THREE.Mesh(new THREE.SphereGeometry(radius * 4, 12, 8), glowMaterial(color)));
+      return noShadow(group);
+    };
+
+    // Swept wing with dihedral, winglet, engine, pylon and a navigation light at the tip.
     const wingShape = new THREE.Shape();
-    wingShape.moveTo(-0.1, 0.28);
-    wingShape.lineTo(-1.4, -0.38);
-    wingShape.lineTo(-1.4, -0.62);
-    wingShape.lineTo(-0.12, -0.18);
-    wingShape.lineTo(0.12, -0.18);
-    wingShape.lineTo(1.4, -0.62);
-    wingShape.lineTo(1.4, -0.38);
-    wingShape.lineTo(0.1, 0.28);
+    wingShape.moveTo(0.2, 0.42);
+    wingShape.lineTo(1.62, -0.62);
+    wingShape.lineTo(1.62, -0.84);
+    wingShape.lineTo(0.2, -0.5);
     wingShape.closePath();
-    const wing = new THREE.Mesh(new THREE.ExtrudeGeometry(wingShape, { depth: 0.045, bevelEnabled: true, bevelSegments: 1, bevelSize: 0.015, bevelThickness: 0.015 }), wingMaterial);
-    wing.position.z = -0.02;
-    plane.add(wing);
+    const wingGeometry = extrude(wingShape, 0.05);
+    const buildWing = (sign, navColor) => {
+      const wing = new THREE.Group();
+      const panel = new THREE.Mesh(wingGeometry, grey);
+      panel.position.z = -0.14;
+      wing.add(panel);
+      const winglet = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.22, 0.2), blue);
+      winglet.position.set(1.62, -0.72, -0.02);
+      winglet.rotation.y = 0.18;
+      wing.add(winglet);
+      const pylon = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.42, 0.22), grey);
+      pylon.position.set(0.64, 0.02, -0.2);
+      wing.add(pylon);
+      const nacelle = new THREE.Mesh(new THREE.CylinderGeometry(0.118, 0.1, 0.56, 28), metal);
+      nacelle.position.set(0.64, 0.12, -0.34);
+      wing.add(nacelle);
+      const intake = new THREE.Mesh(new THREE.CircleGeometry(0.098, 24), dark);
+      intake.rotation.x = -Math.PI / 2;
+      intake.position.set(0.64, 0.4, -0.34);
+      wing.add(noShadow(intake));
+      const exhaust = new THREE.Mesh(new THREE.ConeGeometry(0.075, 0.2, 20), dark);
+      exhaust.rotation.x = Math.PI;
+      exhaust.position.set(0.64, -0.26, -0.34);
+      wing.add(exhaust);
+      const nav = bulb(navColor);
+      nav.position.set(1.66, -0.66, -0.07);
+      wing.add(nav);
+      const strobe = bulb('#ffffff', 0.045);
+      strobe.position.set(1.64, -0.88, -0.1);
+      parts.strobes.push(strobe);
+      wing.add(strobe);
+      wing.rotation.y = -0.07 * sign;
+      wing.scale.x = sign;
+      return wing;
+    };
+    root.add(buildWing(1, '#26ff6a'));    // starboard (right): green
+    root.add(buildWing(-1, '#ff2b3d'));   // port (left): red
 
+    // Horizontal stabiliser and vertical fin.
     const tailShape = new THREE.Shape();
-    tailShape.moveTo(-0.08, 0.08);
-    tailShape.lineTo(-0.55, -0.12);
-    tailShape.lineTo(-0.55, -0.25);
-    tailShape.lineTo(-0.08, -0.12);
-    tailShape.lineTo(0.08, -0.12);
-    tailShape.lineTo(0.55, -0.25);
-    tailShape.lineTo(0.55, -0.12);
-    tailShape.lineTo(0.08, 0.08);
+    tailShape.moveTo(0.1, 0.22);
+    tailShape.lineTo(0.78, -0.14);
+    tailShape.lineTo(0.78, -0.3);
+    tailShape.lineTo(0.1, -0.2);
     tailShape.closePath();
-    const tailPlane = new THREE.Mesh(new THREE.ExtrudeGeometry(tailShape, { depth: 0.035, bevelEnabled: false }), wingMaterial);
-    tailPlane.position.set(0, -0.78, -0.015);
-    plane.add(tailPlane);
-
-    const fin = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.42, 0.38), accentMaterial);
-    fin.position.set(0, -0.85, 0.22);
-    plane.add(fin);
-
-    [-0.62, 0.62].forEach(x => {
-      const engine = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.095, 0.44, 16), engineMaterial);
-      engine.position.set(x, -0.02, -0.12);
-      plane.add(engine);
+    const tailGeometry = extrude(tailShape, 0.035);
+    [1, -1].forEach(sign => {
+      const stab = new THREE.Mesh(tailGeometry, grey);
+      stab.position.set(0, -1.52, 0.04);
+      stab.rotation.y = -0.05 * sign;
+      stab.scale.x = sign;
+      root.add(stab);
     });
+    const finShape = new THREE.Shape();
+    finShape.moveTo(0.18, -0.95);
+    finShape.lineTo(0.94, -1.62);
+    finShape.lineTo(0.94, -1.86);
+    finShape.lineTo(0.18, -1.86);
+    finShape.closePath();
+    const finGeometry = extrude(finShape, 0.04);
+    finGeometry.translate(0, 0, -0.02);
+    finGeometry.rotateY(-Math.PI / 2);
+    root.add(new THREE.Mesh(finGeometry, blue));
 
-    const cockpit = new THREE.Mesh(new THREE.SphereGeometry(0.085, 14, 10), glassMaterial);
-    cockpit.scale.set(0.9, 1.5, 0.7);
-    cockpit.position.set(0, 0.8, 0.055);
-    plane.add(cockpit);
-    return plane;
+    // Landing gear (hidden once airborne).
+    const wheel = (x, y, z, radius) => {
+      const w = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, 0.07, 16), rubber);
+      w.rotation.z = Math.PI / 2;
+      w.position.set(x, y, z);
+      return w;
+    };
+    const strut = (x, y, z0, z1) => {
+      const s = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, z0 - z1, 8), metal);
+      s.rotation.x = Math.PI / 2;
+      s.position.set(x, y, (z0 + z1) / 2);
+      return s;
+    };
+    [-1, 1].forEach(sign => {
+      parts.gear.add(strut(sign * 0.5, -0.12, -0.16, -0.5));
+      parts.gear.add(wheel(sign * 0.5 - 0.05, -0.12, -0.52, 0.1));
+      parts.gear.add(wheel(sign * 0.5 + 0.05, -0.12, -0.52, 0.1));
+    });
+    parts.gear.add(strut(0, 1.1, -0.22, -0.52));
+    parts.gear.add(wheel(0, 1.1, -0.53, 0.09));
+    noShadow(parts.gear);
+    root.add(parts.gear);
+
+    // Fuselage lights: red anti-collision beacons (top and belly), white tail light.
+    const topBeacon = bulb('#ff2b2b', 0.05);
+    topBeacon.position.set(0, 0.25, 0.31);
+    const bellyBeacon = bulb('#ff2b2b', 0.05);
+    bellyBeacon.position.set(0, 0.25, -0.31);
+    parts.beacons.push(topBeacon, bellyBeacon);
+    root.add(topBeacon, bellyBeacon);
+    const tailLight = bulb('#ffffff', 0.045);
+    tailLight.position.set(0, -1.87, 0.9);
+    root.add(tailLight);
+
+    root.traverse(object => { object.frustumCulled = false; });
+    return { root, parts };
   }
 
-  // MapLibre custom layer that renders the Three.js plane in the map's own WebGL context.
+  // MapLibre custom layer: renders the plane (and its shadow) with Three.js in the map's own WebGL context.
   function createPlaneLayer({ maplibregl, THREE }) {
     let camera;
-    let scene;
+    let planeScene;
+    let shadowScene;
     let renderer;
+    let model;
     return {
       id: 'plane-3d',
       type: 'custom',
       renderingMode: '3d',
       onAdd(mapInstance, gl) {
         camera = new THREE.Camera();
-        scene = new THREE.Scene();
-        scene.add(new THREE.AmbientLight(0xffffff, 1.7));
-        const sun = new THREE.DirectionalLight(0xffffff, 2.4);
-        sun.position.set(-0.4, -0.6, 1).normalize();
-        scene.add(sun);
-        const fill = new THREE.DirectionalLight(0x9cc8ff, 0.9);
-        fill.position.set(0.6, 0.5, 0.3).normalize();
-        scene.add(fill);
-        scene.add(makePlaneModel(THREE));
+        planeScene = new THREE.Scene();
+        shadowScene = new THREE.Scene();
+        planeScene.add(new THREE.AmbientLight(0xffffff, 1.1));
+        planeScene.add(new THREE.HemisphereLight(0xdff0ff, 0x6b7f93, 1.2));
+        const sun = new THREE.DirectionalLight(0xfff4e0, 2.6);
+        sun.position.set(-0.5, -0.4, 1).normalize();
+        planeScene.add(sun);
+        const fill = new THREE.DirectionalLight(0xa9d0ff, 0.9);
+        fill.position.set(0.7, 0.6, 0.35).normalize();
+        planeScene.add(fill);
+        model = makePlaneModel(THREE);
+        planeScene.add(model.root);
+        const shadow = model.root.clone(true);
+        const shadowMaterial = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.24, depthWrite: false, side: THREE.DoubleSide });
+        shadow.traverse(object => {
+          if (object.userData.noShadow) object.visible = false;
+          else if (object.isMesh) object.material = shadowMaterial;
+        });
+        shadow.scale.z = 0.02;
+        shadowScene.add(shadow);
         renderer = new THREE.WebGLRenderer({ canvas: mapInstance.getCanvas(), context: gl, antialias: true });
         renderer.autoClear = false;
       },
       render(gl, args) {
         if (!planeState) return;
-        const matrix = args?.defaultProjectionData?.mainMatrix ?? args?.modelViewProjectionMatrix ?? args;
-        const { lat, lng, bearing } = planeState;
-        const origin3d = maplibregl.MercatorCoordinate.fromLngLat([lng, lat], 0);
-        // Keep the plane the same size on screen at every zoom level.
-        const metersPerPixel = 78271.51696402048 * Math.cos(lat * Math.PI / 180) / Math.pow(2, map.getZoom());
-        const metersPerUnit = (PLANE_PIXEL_SPAN * metersPerPixel) / PLANE_MODEL_SPAN;
-        const scale = origin3d.meterInMercatorCoordinateUnits() * metersPerUnit;
-        const transform = new THREE.Matrix4()
-          .makeTranslation(origin3d.x, origin3d.y, origin3d.z + scale * 1.4) // hover above its shadow
-          .scale(new THREE.Vector3(scale, -scale, scale))
-          .multiply(new THREE.Matrix4().makeRotationZ(-bearing * Math.PI / 180));
-        camera.projectionMatrix = new THREE.Matrix4().fromArray(matrix).multiply(transform);
+        const matrix = new THREE.Matrix4().fromArray(args?.defaultProjectionData?.mainMatrix ?? args?.modelViewProjectionMatrix ?? args);
+        const { lat, heading, pitch, bank, alt } = planeState;
+        // Draw the plane in the world copy the camera is looking at (matters on routes across the date line).
+        const lng = planeState.lng + 360 * Math.round((map.getCenter().lng - planeState.lng) / 360);
+        const position = maplibregl.MercatorCoordinate.fromLngLat([lng, lat], 0);
+        const metersPerPixel = 78271.51696402048 * Math.cos(rad(lat)) / Math.pow(2, map.getZoom());
+        // Real size when zoomed in on the runway, constant on-screen size when zoomed out.
+        const spanMeters = Math.max(PLANE_REAL_SPAN_M, PLANE_PIXEL_SPAN * metersPerPixel);
+        const scale = position.meterInMercatorCoordinateUnits() * spanMeters / PLANE_MODEL_SPAN;
+        const flip = new THREE.Vector3(scale, -scale, scale);
+        const yaw = new THREE.Matrix4().makeRotationZ(-rad(heading));
+        const roll = new THREE.Matrix4().makeRotationY(rad(bank));
+
+        const t = performance.now() / 1000;
+        const strobeCycle = t % 1.4;
+        const strobeOn = strobeCycle < 0.07 || (strobeCycle > 0.2 && strobeCycle < 0.27);
+        const beaconOn = (t % 1.2) < 0.14;
+        model.parts.strobes.forEach(light => { light.visible = strobeOn; });
+        model.parts.beacons.forEach(light => { light.visible = beaconOn; });
+        model.parts.gear.visible = alt < 0.2;
+
+        const shadowOffset = alt * CRUISE_HEIGHT * scale * 0.45;
+        const shadowTransform = new THREE.Matrix4()
+          .makeTranslation(position.x + shadowOffset, position.y + shadowOffset, position.z + scale * 0.01)
+          .scale(flip).multiply(yaw).multiply(roll);
+        camera.projectionMatrix = matrix.clone().multiply(shadowTransform);
         renderer.resetState();
-        renderer.render(scene, camera);
+        renderer.render(shadowScene, camera);
+
+        const lift = (GROUND_OFFSET + alt * CRUISE_HEIGHT) * scale;
+        const planeTransform = new THREE.Matrix4()
+          .makeTranslation(position.x, position.y, position.z + lift)
+          .scale(flip).multiply(yaw)
+          .multiply(new THREE.Matrix4().makeRotationX(rad(pitch)).multiply(roll));
+        camera.projectionMatrix = matrix.clone().multiply(planeTransform);
+        renderer.clearDepth();
+        renderer.render(planeScene, camera);
       }
     };
   }
@@ -364,6 +630,71 @@
     fallback.textContent = message;
   }
 
+  // ── Camera, lines and animation loop ─────────────────────────────────
+  function followCamera(fraction, state, dt) {
+    if (!autoCamera || !fitCam) return;
+    const idle = fraction <= 0 && !interval;
+    let k = 0; // 1 = zoomed on the runway, 0 = whole route in view
+    if (!idle) {
+      if (fraction < flightPath.w1) k = 1 - smoothstep(fraction / flightPath.w1);
+      else if (fraction > 1 - flightPath.w3) k = smoothstep((fraction - (1 - flightPath.w3)) / flightPath.w3);
+    }
+    const current = map.getCenter();
+    const wrap = 360 * Math.round((state.lng - current.lng) / 360);
+    const fitLng = fitCam.center.lng - 360 * Math.round((fitCam.center.lng - current.lng) / 360);
+    const targetLng = lerp(fitLng, state.lng - wrap, k);
+    const targetLat = lerp(fitCam.center.lat, state.lat, k);
+    const targetZoom = lerp(fitCam.zoom, RUNWAY_ZOOM, k);
+    const a = 1 - Math.exp(-dt / 0.6);
+    map.jumpTo({
+      center: [lerp(current.lng, targetLng, a), lerp(current.lat, targetLat, a)],
+      zoom: lerp(map.getZoom(), targetZoom, a)
+    });
+  }
+
+  function updateSources(state) {
+    const { pts } = flightPath;
+    const flown = pts.slice(0, state.index + 1).map(p => [p.lng, p.lat]);
+    flown.push([state.lng, state.lat]);
+    map.getSource('route-flown').setData({ type: 'Feature', geometry: { type: 'LineString', coordinates: flown }, properties: {} });
+
+    // Condensation trail: a fixed on-screen length behind the engines, visible only at cruise height.
+    const metersPerPixel = 78271.51696402048 * Math.cos(rad(state.lat)) / Math.pow(2, map.getZoom());
+    const spanMeters = Math.max(PLANE_REAL_SPAN_M, PLANE_PIXEL_SPAN * metersPerPixel);
+    const headDistance = Math.max(0, state.dist - spanMeters / PLANE_MODEL_SPAN * 0.9);
+    const tailDistance = Math.max(0, headDistance - TRAIL_PX * metersPerPixel);
+    const trail = [];
+    for (let i = 0; i <= 28; i += 1) {
+      const s = stateAtDistance(lerp(tailDistance, headDistance, i / 28));
+      trail.push([s.lng, s.lat]);
+    }
+    map.getSource('contrail').setData({ type: 'Feature', geometry: { type: 'LineString', coordinates: trail }, properties: {} });
+    const visible = smoothstep((state.alt - 0.55) / 0.35);
+    const engineOffset = 0.64 / PLANE_MODEL_SPAN * (spanMeters / metersPerPixel);
+    map.setPaintProperty('contrail-soft', 'line-opacity', 0.5 * visible);
+    map.setPaintProperty('contrail-left', 'line-opacity', 0.95 * visible);
+    map.setPaintProperty('contrail-right', 'line-opacity', 0.95 * visible);
+    map.setPaintProperty('contrail-left', 'line-offset', -engineOffset);
+    map.setPaintProperty('contrail-right', 'line-offset', engineOffset);
+  }
+
+  function frame(now) {
+    window.requestAnimationFrame(frame);
+    if (!mapReady) return;
+    const dt = Math.min(0.25, (now - lastFrame) / 1000 || 0.016);
+    lastFrame = now;
+    const fraction = liveFraction();
+    currentFraction = fraction;
+    setProgressLabel(fraction);
+    planeState = stateAtDistance(distanceAt(fraction));
+    followCamera(fraction, planeState, dt);
+    if (now - lastSourceUpdate > 140) {
+      lastSourceUpdate = now;
+      updateSources(planeState);
+    }
+    map.triggerRepaint();
+  }
+
   async function initMap() {
     try {
       if (!MAPTILER_KEY || MAPTILER_KEY === 'YOUR_MAPTILER_KEY') {
@@ -378,16 +709,15 @@
       const { maplibregl } = mapLibs;
       if (!maplibregl || !mapLibs.THREE) throw new Error('Map dependencies unavailable');
 
-      routePath = buildRoutePath();
+      flightPath = buildFlightPath();
       const container = document.getElementById('route-map');
-      const midpoint = pathPoint(0.5);
+      const start = flightPath.pts[0];
       const lineFeature = coords => ({ type: 'Feature', geometry: { type: 'LineString', coordinates: coords }, properties: {} });
-      const pointFeature = point => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [point.lng, point.lat] }, properties: {} });
 
       map = new maplibregl.Map({
         container,
-        center: [midpoint.lng, midpoint.lat],
-        zoom: 2,
+        center: [start.lng, start.lat],
+        zoom: 4,
         pitch: MAP_PITCH,
         maxPitch: 60,
         minZoom: 1,
@@ -418,43 +748,68 @@
         const status = event?.error?.status;
         if (status === 401 || status === 403) showMapProblem('MapTiler rejected the API key. Check the key and its allowed domains.');
       });
+      // Any manual pan, zoom, tilt or rotate hands the camera to the user until "Reset view".
+      ['dragstart', 'zoomstart', 'rotatestart', 'pitchstart'].forEach(name => {
+        map.on(name, event => { if (event.originalEvent) autoCamera = false; });
+      });
 
       fitRoute = (animate = true) => {
         const bounds = new maplibregl.LngLatBounds();
-        routePath.forEach((point, index) => { if (index % 8 === 0 || index === ROUTE_STEPS) bounds.extend([point.lng, point.lat]); });
+        const step = Math.max(1, Math.floor(flightPath.pts.length / 300));
+        flightPath.pts.forEach((point, index) => { if (index % step === 0) bounds.extend([point.lng, point.lat]); });
+        const last = flightPath.pts[flightPath.pts.length - 1];
+        bounds.extend([last.lng, last.lat]);
         const pad = Math.max(40, Math.min(90, Math.round(Math.min(container.clientWidth, container.clientHeight) * 0.14)));
-        map.fitBounds(bounds, { padding: pad, maxZoom: 6, pitch: MAP_PITCH, bearing: 0, duration: animate ? 900 : 0 });
+        const cam = map.cameraForBounds(bounds, { padding: pad, maxZoom: 6 });
+        if (!cam) return;
+        fitCam = { center: { lng: cam.center.lng, lat: cam.center.lat }, zoom: cam.zoom };
+        if (animate) map.easeTo({ center: cam.center, zoom: cam.zoom, pitch: MAP_PITCH, bearing: 0, duration: 900 });
+        else map.jumpTo({ center: cam.center, zoom: cam.zoom, pitch: MAP_PITCH, bearing: 0 });
       };
 
       map.on('load', () => {
-        const fullLine = lineFeature(routePath.map(p => [p.lng, p.lat]));
-        map.addSource('route', { type: 'geojson', data: fullLine });
-        map.addSource('route-flown', { type: 'geojson', data: lineFeature([[routePath[0].lng, routePath[0].lat]]) });
-        map.addSource('plane-shadow', { type: 'geojson', data: pointFeature(routePath[0]) });
-        map.addLayer({ id: 'route-glow', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#62baff', 'line-width': 9, 'line-blur': 6, 'line-opacity': 0.4 } });
-        map.addLayer({ id: 'route-line', type: 'line', source: 'route', layout: { 'line-join': 'round' }, paint: { 'line-color': '#9fe9ff', 'line-width': 2.5, 'line-opacity': 0.9, 'line-dasharray': [2, 2] } });
-        map.addLayer({ id: 'route-flown', type: 'line', source: 'route-flown', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#ffffff', 'line-width': 4 } });
-        map.addLayer({ id: 'plane-shadow', type: 'circle', source: 'plane-shadow', paint: { 'circle-radius': 20, 'circle-color': '#000000', 'circle-opacity': 0.32, 'circle-blur': 0.9, 'circle-pitch-alignment': 'map' } });
+        map.addSource('route', { type: 'geojson', data: lineFeature(flightPath.pts.map(p => [p.lng, p.lat])) });
+        map.addSource('route-flown', { type: 'geojson', data: lineFeature([[start.lng, start.lat]]) });
+        map.addSource('contrail', { type: 'geojson', lineMetrics: true, data: lineFeature([[start.lng, start.lat]]) });
+        const fadeWithZoom = max => ['interpolate', ['linear'], ['zoom'], 10, max, 12.5, 0];
+        map.addLayer({ id: 'route-glow', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#62baff', 'line-width': 9, 'line-blur': 6, 'line-opacity': fadeWithZoom(0.4) } });
+        map.addLayer({ id: 'route-line', type: 'line', source: 'route', layout: { 'line-join': 'round' }, paint: { 'line-color': '#9fe9ff', 'line-width': 2.5, 'line-opacity': fadeWithZoom(0.9), 'line-dasharray': [2, 2] } });
+        map.addLayer({ id: 'route-flown', type: 'line', source: 'route-flown', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#ffffff', 'line-width': 4, 'line-opacity': fadeWithZoom(1) } });
+        const trailGradient = peak => ['interpolate', ['linear'], ['line-progress'], 0, 'rgba(255,255,255,0)', 0.35, `rgba(255,255,255,${peak * 0.45})`, 1, `rgba(255,255,255,${peak})`];
+        map.addLayer({ id: 'contrail-soft', type: 'line', source: 'contrail', layout: { 'line-cap': 'round' }, paint: { 'line-width': 14, 'line-blur': 7, 'line-opacity': 0, 'line-gradient': trailGradient(0.75) } });
+        map.addLayer({ id: 'contrail-left', type: 'line', source: 'contrail', layout: { 'line-cap': 'round' }, paint: { 'line-width': 3, 'line-blur': 1.2, 'line-opacity': 0, 'line-offset': -10, 'line-gradient': trailGradient(1) } });
+        map.addLayer({ id: 'contrail-right', type: 'line', source: 'contrail', layout: { 'line-cap': 'round' }, paint: { 'line-width': 3, 'line-blur': 1.2, 'line-opacity': 0, 'line-offset': 10, 'line-gradient': trailGradient(1) } });
         map.addLayer(createPlaneLayer(mapLibs));
 
-        new maplibregl.Marker({ element: createPin('origin', origin.code), anchor: 'center' }).setLngLat([routePath[0].lng, routePath[0].lat]).addTo(map);
-        new maplibregl.Marker({ element: createPin('destination', destination.code), anchor: 'center' }).setLngLat([routePath[ROUTE_STEPS].lng, routePath[ROUTE_STEPS].lat]).addTo(map);
+        const pins = [
+          new maplibregl.Marker({ element: createPin('origin', origin.code), anchor: 'center' }).setLngLat([start.lng, start.lat]).addTo(map),
+          new maplibregl.Marker({ element: createPin('destination', destination.code), anchor: 'center' }).setLngLat([flightPath.pts[flightPath.pts.length - 1].lng, flightPath.pts[flightPath.pts.length - 1].lat]).addTo(map)
+        ];
+        // Airport pins would sit on top of the runway, so hide them when zoomed in close.
+        const syncPins = () => pins.forEach(pin => { pin.getElement().style.opacity = map.getZoom() > 9.5 ? '0' : '1'; });
+        map.on('zoom', syncPins);
 
         mapReady = true;
         fitRoute(false);
-        updateMap(currentFraction);
+        syncPins();
         fallback.hidden = true;
+        window.requestAnimationFrame(frame);
       });
 
       if ('ResizeObserver' in window) {
         new window.ResizeObserver(() => { if (container.clientWidth > 0) map.resize(); }).observe(container);
       }
-      document.getElementById('globe-reset').addEventListener('click', () => fitRoute(true));
+      document.getElementById('globe-reset').addEventListener('click', () => {
+        autoCamera = true;
+        if (fraction0()) fitRoute(true);
+        else map.jumpTo({ bearing: 0, pitch: MAP_PITCH });
+      });
     } catch (error) {
       console.error('[StudyQ Airways] Map could not initialize:', error);
       showMapProblem('The interactive map is unavailable in this browser. Your study timer is still ready.');
     }
   }
+  const fraction0 = () => liveFraction() <= 0 && !interval;
 
   backLink.href = `../?${new URLSearchParams({ origin: origin?.code || '', destination: destination?.code || '', duration: duration?.[0] || '60' })}`;
   document.getElementById('origin-city').textContent = origin?.city || '';
@@ -473,14 +828,16 @@
     return;
   }
 
-  totalSeconds = duration[0] === 'flexible' ? 60 * 60 : Number(duration[0]) * 60;
+  totalSeconds = data.sessionSeconds(duration[0], origin, destination);
   focusSeconds = totalSeconds;
   focusMin = focusSeconds / 60;
   remainingSeconds = totalSeconds;
-  restoreFlightRecord();
-  document.getElementById('session-duration').textContent = duration[0] === 'flexible'
-    ? 'Flexible focus block · starts at 1 hour'
-    : `${duration[1]} focus block`;
+  const savedFlight = flights && query.get('flight') ? flights.get(query.get('flight')) : null;
+  if (savedFlight && savedFlight.status === 'ongoing' && savedFlight.origin === origin.code && savedFlight.destination === destination.code) {
+    flightId = savedFlight.id;
+    remainingSeconds = Math.max(1, totalSeconds - Math.min(totalSeconds - 1, savedFlight.elapsed || 0));
+    status.textContent = 'Welcome back. Your flight is paused where you left it.';
+  }
   setClock();
   initMap();
 
@@ -488,20 +845,14 @@
     if (interval) {
       remainingSeconds = Math.max(0, Math.ceil((endAt - Date.now()) / 1000));
       stopTimer();
+      updateFlightProgress();
       setClock();
-      saveFlightProgress();
       status.textContent = 'Session paused. The simulated route has paused too.';
       return;
     }
-    if (remainingSeconds === 0) {
-      if (mode === 'focus' && focusElapsed >= focusSeconds) {
-        focusElapsed = 0;
-        completedFocusSessions = 0;
-        currentFlightId = null;
-      }
-      remainingSeconds = totalSeconds;
-    }
-    ensureFlightRecord();
+    if (remainingSeconds === 0) remainingSeconds = totalSeconds;
+    if (mode === 'focus') startFlightRecord();
+    autoCamera = true;
     endAt = Date.now() + remainingSeconds * 1000;
     status.textContent = mode === 'focus' ? 'Focus session in progress. Simulated route position follows the timer.' : 'Break timer in progress.';
     tick();
@@ -510,24 +861,23 @@
   });
   reset.addEventListener('click', () => {
     stopTimer();
+    if (flights && flightId) {
+      const record = flights.get(flightId);
+      if (record && record.status !== 'completed') flights.remove(flightId);
+      flightId = null;
+      window.history.replaceState(null, '', `?${flightParams(false)}`);
+    }
+    autoCamera = true;
     setMode('focus');
     focusElapsed = 0;
     completedFocusSessions = 0;
     remainingSeconds = totalSeconds;
     setClock();
-    const savedFlight = currentFlightId && flights?.get(currentFlightId);
-    if (savedFlight?.status === 'completed') {
-      currentFlightId = null;
-      rememberFlightId(null);
-    } else {
-      saveFlightProgress();
-    }
-    status.textContent = 'Timer reset. The simulated route is back at departure.';
+    status.textContent = 'Timer reset. The route is back at departure.';
   });
   skipButton.addEventListener('click', () => {
     if (interval) remainingSeconds = Math.max(0, Math.ceil((endAt - Date.now()) / 1000));
     stopTimer();
-    if (mode === 'focus') ensureFlightRecord();
     if (mode === 'focus') {
       focusElapsed = Math.min(focusSeconds, focusElapsed + totalSeconds - remainingSeconds);
       completedFocusSessions += 1;
@@ -536,17 +886,9 @@
       setMode('focus');
       if (focusElapsed >= focusSeconds) focusElapsed = 0;
     }
+    updateFlightProgress();
     setClock();
-    if (mode === 'shortBreak' || mode === 'longBreak') {
-      saveFlightProgress(focusElapsed >= focusSeconds);
-    } else {
-      saveFlightProgress();
-    }
     status.textContent = mode === 'focus' ? 'Next focus block is ready.' : 'Break is ready. Start when you are ready.';
-  });
-  window.addEventListener('pagehide', () => {
-    if (interval) remainingSeconds = Math.max(0, Math.ceil((endAt - Date.now()) / 1000));
-    saveFlightProgress();
   });
   fullscreenButton.addEventListener('click', async () => {
     if (document.fullscreenElement) await document.exitFullscreen();

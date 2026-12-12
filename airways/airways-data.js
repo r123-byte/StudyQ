@@ -10,9 +10,6 @@ window.StudyQAirways = Object.freeze({
     { city: 'Toronto', code: 'YYZ', name: 'Toronto Pearson International', lat: 43.68, lon: -79.63 }
   ]),
   options: Object.freeze({
-    duration: [['30', '30 minutes'], ['60', '1 hour'], ['90', '1.5 hours'], ['120', '2 hours'], ['180', '3 hours'], ['240', '4 hours'], ['flexible', 'Flexible / Any duration']],
-    departure: [['airborne', 'Currently in the air'], ['soon', 'Departing soon'], ['any', 'Any suitable flight']],
-    flightType: [['direct', 'Direct flights preferred'], ['any', 'Any flight']],
-    flightClass: [['economy', 'Economy'], ['business', 'Business'], ['first', 'First Class']]
+    duration: [['30', '30 minutes'], ['60', '1 hour'], ['90', '1.5 hours'], ['120', '2 hours'], ['180', '3 hours'], ['240', '4 hours'], ['flexible', 'Flexible / Any duration']]
   })
 });

@@ -4,8 +4,8 @@
   <script src="../../js/site-navigation-state.js?v=8"></script>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Flight Results | StudyQ Airways</title>
-  <meta name="description" content="Explore simulated StudyQ Airways flights for your route and study session.">
+  <title>Custom Study Session | StudyQ Airways</title>
+  <meta name="description" content="Start a focused study session in the StudyQ Airways experience.">
   <link rel="canonical" href="https://studyq-nu.vercel.app/airways/results/">
   <link rel="icon" type="image/png" href="../../favicon.png">
   <link rel="stylesheet" href="../../footer.css?v=2">
@@ -32,6 +32,7 @@
   <script src="../../page-intro.js?v=8" defer></script>
   <script src="../../js/language-picker.js" defer></script>
   <script src="../airways-data.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/globe.gl@2.46.2" defer></script>
   <script src="./results.js" defer></script>
 </head>
 <body>
@@ -55,7 +56,7 @@
         <div class="header-actions">
           <a href="../" class="back-link" id="back-to-search">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"></path></svg>
-            <span>Back to search</span>
+            <span>Change session</span>
           </a>
           <div class="language-switcher language-picker" id="language-picker">
             <button class="language-trigger" id="language-trigger" type="button" aria-haspopup="menu" aria-controls="language-menu" aria-expanded="false" aria-label="Language: English">
@@ -74,40 +75,43 @@
 
       <main class="hero results-hero">
         <header class="page-heading">
-          <h1>Flight Results</h1>
-          <p>Find the right flight for your next study session.</p>
+          <h1>Your custom study session</h1>
+          <p>Your route sets the scene. Your focus timer is ready when you are.</p>
         </header>
 
-        <section class="route-summary booking-panel" aria-label="Your search">
-          <div class="route-summary-route">
-            <div class="route-airport">
-              <span class="route-city" id="origin-city"></span>
-              <strong class="route-code" id="origin-code"></strong>
-              <span class="route-name" id="origin-name"></span>
+        <section class="study-session-layout" aria-label="Custom study session">
+          <div class="globe-panel airways-panel">
+            <header class="globe-panel-heading">
+              <div>
+                <p class="session-eyebrow">YOUR ROUTE · SIMULATED</p>
+                <h2><span id="origin-code">—</span><span aria-hidden="true"> → </span><span id="destination-code">—</span></h2>
+              </div>
+              <button class="ghost-button globe-reset" type="button" id="globe-reset">Reset globe</button>
+            </header>
+            <div class="globe-stage" id="route-globe" role="region" aria-label="Interactive 3D globe showing your simulated route">
+              <div class="globe-fallback" id="globe-fallback">Loading the interactive globe…</div>
             </div>
-            <span class="route-arrow" aria-hidden="true">→</span>
-            <div class="route-airport route-airport-destination">
-              <span class="route-city" id="destination-city"></span>
-              <strong class="route-code" id="destination-code"></strong>
-              <span class="route-name" id="destination-name"></span>
+            <div class="globe-route-caption">
+              <span id="route-position">Simulated position: at departure</span>
+              <span id="route-progress-label">0% along route</span>
             </div>
+            <p class="globe-disclaimer">The marker follows your study timer as a visual simulation. It does not show a real flight or live aircraft position. Drag to rotate; scroll or pinch to zoom.</p>
           </div>
-          <dl class="search-details" id="search-details"></dl>
-        </section>
 
-        <section class="results-section" aria-labelledby="results-title">
-          <div class="results-heading">
-            <div>
-              <h2 id="results-title">Available flights</h2>
-              <p id="results-count">Preparing your simulated options…</p>
+          <div class="study-session-panel airways-panel" aria-labelledby="session-title">
+            <div class="session-eyebrow">CUSTOM STUDY SESSION</div>
+            <h2 id="session-title">Ready for take-off?</h2>
+            <p class="session-intro">Your route is set. Start your focus block whenever you’re ready.</p>
+            <p class="session-route-label"><span id="origin-city"></span><span aria-hidden="true"> → </span><span id="destination-city"></span></p>
+            <div class="session-duration" id="session-duration">60 minute focus block</div>
+            <div class="session-clock" id="session-time" role="timer" aria-live="off">60:00</div>
+            <progress class="session-progress" id="session-progress" max="3600" value="0" aria-label="Study session progress"></progress>
+            <p class="session-status" id="session-status" role="status" aria-live="polite">Your focus session is ready.</p>
+            <div class="session-controls">
+              <button class="search-button" type="button" id="session-toggle">Start session</button>
+              <button class="ghost-button" type="button" id="session-reset">Reset timer</button>
             </div>
-            <span class="data-source">Simulated experience</span>
           </div>
-          <div class="results-feedback is-loading" id="results-feedback" role="status" aria-live="polite">
-            <span class="results-spinner" aria-hidden="true"></span>
-            <p>Preparing simulated flights…</p>
-          </div>
-          <div class="flight-results" id="flight-results"></div>
         </section>
       </main>
     </div>

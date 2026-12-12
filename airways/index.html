@@ -78,40 +78,11 @@
         <header class="page-heading">
           <h1>StudyQ Airways</h1>
           <p>Choose your route. Plan a study session. Enjoy the journey.</p>
-          <p class="simulation-intro">A playful flight-planning simulation. All flights, times and fares are fictional and are not bookable.</p>
+          <p class="simulation-intro">Choose a route for the scene and set how long you want to focus. Airways does not use real flight schedules.</p>
         </header>
 
-        <!-- Reference: Top tab strip above the panel -->
-        <div class="tabs" role="tablist" data-active-tab="book" aria-label="Booking type">
-          <button class="tab-btn active" type="button" role="tab" aria-selected="true" data-booking-tab="book" id="tab-book">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.8 19.2 16 11l3.5-3.5a2.1 2.1 0 0 0-3-3L13 8 4.8 6.2a1 1 0 0 0-1 1.6l5.2 4-2 3H4l-1 2 4 1 1 4 2-1v-3l3-2 4 5.2a1 1 0 0 0 1.6-1z"/></svg>
-            Book a flight
-          </button>
-          <button class="tab-btn" type="button" role="tab" aria-selected="false" data-booking-tab="flights" id="tab-flights">
-            My flights
-          </button>
-        </div>
-
-        <form class="booking-panel tabbed" id="flight-search" novalidate>
-          <!-- Row 1: Small Pills (Departure pref / Flight type) -->
-          <div class="form-options">
-            <div class="custom-select option-select" data-select="departure">
-              <button type="button" class="glass-trigger compact-trigger" aria-haspopup="listbox" aria-expanded="false">
-                <span class="selected-value">Any suitable flight</span>
-                <span class="caret" aria-hidden="true"></span>
-              </button>
-              <div class="glass-menu option-menu" role="listbox" aria-label="Departure preference"></div>
-            </div>
-            <div class="custom-select option-select" data-select="flightType">
-              <button type="button" class="glass-trigger compact-trigger" aria-haspopup="listbox" aria-expanded="false">
-                <span class="selected-value">Any flight</span>
-                <span class="caret" aria-hidden="true"></span>
-              </button>
-              <div class="glass-menu option-menu" role="listbox" aria-label="Flight preference"></div>
-            </div>
-          </div>
-
-          <!-- Row 2: Main Fields (From / swap / To / Duration / Flight Type) -->
+        <form class="airways-panel" id="study-session-form" novalidate>
+          <!-- Route context and focus length -->
           <div class="field-row">
             <div class="custom-select field-select" data-select="origin">
               <button type="button" class="glass-trigger airport-trigger" aria-haspopup="listbox" aria-expanded="false">
@@ -162,23 +133,13 @@
               <div class="glass-menu" role="listbox" aria-label="Preferred study duration"></div>
             </div>
 
-            <div class="custom-select field-select" data-select="flightClass">
-              <button type="button" class="glass-trigger" aria-haspopup="listbox" aria-expanded="false">
-                <span class="trigger-copy">
-                  <span class="trigger-label">Flight class</span>
-                  <span class="trigger-value selected-value">Economy</span>
-                </span>
-                <span class="caret" aria-hidden="true"></span>
-              </button>
-              <div class="glass-menu" role="listbox" aria-label="Flight class"></div>
-            </div>
           </div>
 
           <!-- Row 3: Actions & Status -->
           <div class="form-bottom">
             <div class="actions">
-              <button type="reset" class="ghost-button" id="reset-button">Reset</button>
-              <button class="search-button" type="submit">Find my flight</button>
+            <button type="reset" class="ghost-button" id="reset-button">Reset</button>
+              <button class="search-button" type="submit">Start my study session</button>
             </div>
 
             <p class="form-status" id="search-status" role="status" aria-live="polite"></p>
@@ -199,33 +160,12 @@
 
     const state={
       origin:selectedAirport('origin'), destination:selectedAirport('destination'),
-      duration:selectedOption('duration','60'),
-      departure:selectedOption('departure','any'),
-      flightType:selectedOption('flightType','any'),
-      flightClass:selectedOption('flightClass','economy')
+      duration:selectedOption('duration','60')
     };
     if(state.origin===state.destination) state.destination=null;
 
     const widgets=[...document.querySelectorAll('.custom-select')];
     const closeTokens=new WeakMap();
-
-    const bookingTabs=[...document.querySelectorAll('[data-booking-tab]')];
-    bookingTabs.forEach(tab=>tab.addEventListener('click',()=>{
-      bookingTabs.forEach(item=>{
-        const active=item===tab;
-        item.classList.toggle('active',active);
-        item.setAttribute('aria-selected',String(active));
-      });
-      document.querySelector('.tabs').dataset.activeTab=tab.dataset.bookingTab;
-      const status=document.getElementById('search-status');
-      if(tab.dataset.bookingTab==='flights'){
-        status.dataset.state='info';
-        status.textContent='Your saved flights will appear here.';
-      } else {
-        status.removeAttribute('data-state');
-        status.textContent='';
-      }
-    }));
 
     function choose(widget,value,label,code=''){
       const key=widget.dataset.select;
@@ -305,7 +245,7 @@
       const airport=airports.find(item=>item.code===code);
       choose(document.querySelector(`[data-select="${key}"]`),airport.code,airport.city,airport.code);
     });
-    ['duration','departure','flightType','flightClass'].forEach(key=>{
+    ['duration'].forEach(key=>{
       const option=values[key].find(([value])=>value===state[key]);
       if(option)choose(document.querySelector(`[data-select="${key}"]`),option[0],option[1]);
     });
@@ -433,11 +373,11 @@
       });
     });
 
-    document.getElementById('flight-search').addEventListener('reset',()=>{
+    document.getElementById('study-session-form').addEventListener('reset',()=>{
       setTimeout(()=>{
         history.replaceState(null,'',location.pathname);
         state.origin=null;state.destination=null;
-        state.duration='60';state.departure='any';state.flightType='any';state.flightClass='economy';
+        state.duration='60';
 
         [['origin','From'],['destination','To']].forEach(([k,label])=>{
           const w=document.querySelector(`[data-select="${k}"]`);
@@ -448,16 +388,13 @@
         });
         
         choose(document.querySelector('[data-select="duration"]'),'60','1 hour');
-        choose(document.querySelector('[data-select="departure"]'),'any','Any suitable flight');
-        choose(document.querySelector('[data-select="flightType"]'),'any','Any flight');
-        choose(document.querySelector('[data-select="flightClass"]'),'economy','Economy');
 
         const status=document.getElementById('search-status');
         status.dataset.state='info';status.textContent='Preferences reset.';
       },0);
     });
 
-    document.getElementById('flight-search').addEventListener('submit',e=>{
+    document.getElementById('study-session-form').addEventListener('submit',e=>{
       e.preventDefault();
       const status=document.getElementById('search-status');
 
@@ -482,10 +419,7 @@
       const params=new URLSearchParams({
         origin:state.origin,
         destination:state.destination,
-        duration:state.duration,
-        departure:state.departure,
-        flightType:state.flightType,
-        flightClass:state.flightClass
+        duration:state.duration
       });
       location.assign(`results/?${params}`);
     });

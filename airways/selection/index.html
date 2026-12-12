@@ -1,89 +1,13 @@
 <!doctype html>
-<html lang="nl">
+<html lang="en">
 <head>
-  <script src="../../js/site-navigation-state.js?v=8"></script>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Your Simulated Trip | StudyQ Airways</title>
-  <meta name="description" content="Review your simulated StudyQ Airways trip and study session.">
-  <link rel="canonical" href="https://studyq-nu.vercel.app/airways/selection/">
-  <link rel="icon" type="image/png" href="../../favicon.png">
-  <link rel="stylesheet" href="../../footer.css?v=2">
-  <link rel="stylesheet" href="../../animations.css">
-  <link rel="stylesheet" href="../../page-intro.css?v=5">
-  <link rel="stylesheet" href="../../language-switcher.css">
-  <link rel="stylesheet" href="../../site-navigation.css?v=14">
-  <link rel="stylesheet" href="../../site-ui-consistency.css?v=11">
-  <link rel="stylesheet" href="../airways.css">
-  <style>
-    html.has-site-sidebar body { padding-left:calc(var(--site-sidebar-width) + 1.5rem) !important; background-image:none !important; }
-    .top-bar .brand-icon, .top-bar .brand-mark { display:inline-flex !important; width:42px !important; height:42px !important; flex:0 0 42px !important; border:0 !important; border-radius:0 !important; background:transparent !important; box-shadow:none !important; animation:none !important; }
-    .top-bar .brand-icon img, .top-bar .brand-mark img { transform:scale(2.15) !important; }
-    @media(max-width:760px) { html.has-site-sidebar body { padding-left:0 !important; } }
-  </style>
-  <style>
-    @font-face { font-family:'Sofia Pro'; src:url('../../assets/fonts/sofia-pro/Sofia%20Pro%20Regular%20Az.otf') format('opentype'); font-style:normal; font-weight:400; font-display:swap; }
-    @font-face { font-family:'Sofia Pro'; src:url('../../assets/fonts/sofia-pro/Sofia%20Pro%20Medium%20Az.otf') format('opentype'); font-style:normal; font-weight:500; font-display:swap; }
-    @font-face { font-family:'Sofia Pro'; src:url('../../assets/fonts/sofia-pro/Sofia%20Pro%20Semi%20Bold%20Az.otf') format('opentype'); font-style:normal; font-weight:600; font-display:swap; }
-    @font-face { font-family:'Sofia Pro'; src:url('../../assets/fonts/sofia-pro/Sofia%20Pro%20Bold%20Az.otf') format('opentype'); font-style:normal; font-weight:700; font-display:swap; }
-    @font-face { font-family:'Sofia Pro'; src:url('../../assets/fonts/sofia-pro/Sofia%20Pro%20Black%20Az.otf') format('opentype'); font-style:normal; font-weight:900; font-display:swap; }
-  </style>
-  <script src="../../js/site-navigation.js?v=9" defer></script>
-  <script src="../../page-intro.js?v=8" defer></script>
-  <script src="../../js/language-picker.js" defer></script>
-  <script src="../airways-data.js" defer></script>
-  <script src="./selection.js" defer></script>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="refresh" content="0;url=../results/">
+  <title>StudyQ Airways · Study session</title>
+  <script>location.replace('../results/' + location.search);</script>
 </head>
 <body>
-  <svg class="liquid-glass-filter" aria-hidden="true" focusable="false">
-    <filter id="calculator-glass-distortion" x="-20%" y="-20%" width="140%" height="140%">
-      <feTurbulence type="fractalNoise" baseFrequency="0.008 0.012" numOctaves="2" seed="8" result="glass-noise"></feTurbulence>
-      <feDisplacementMap in="SourceGraphic" in2="glass-noise" scale="18" xChannelSelector="R" yChannelSelector="G"></feDisplacementMap>
-    </filter>
-  </svg>
-  <div class="shell">
-    <div class="page">
-      <header class="top-bar">
-        <a href="../../" class="brand">
-          <span class="brand-icon" aria-hidden="true"><img src="../../logo/logo.png" alt=""></span>
-          <span class="brand-wordmark"><img src="../../logo/studyq-wordmark.svg" alt="StudyQ"></span>
-        </a>
-        <div class="header-actions">
-          <a href="../" class="back-link" id="back-to-search">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"></path></svg>
-            <span>Back to search</span>
-          </a>
-          <div class="language-switcher language-picker" id="language-picker">
-            <button class="language-trigger" id="language-trigger" type="button" aria-haspopup="menu" aria-controls="language-menu" aria-expanded="false" aria-label="Language: English">
-              <img class="language-flag" src="../../assets/flag-england.svg" alt="">
-              <span id="language-current">English</span>
-              <svg class="chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>
-            </button>
-            <div class="language-menu" id="language-menu" role="menu" aria-label="Choose language" hidden>
-              <button class="language-option" type="button" role="menuitemradio" aria-checked="true" data-language="en"><img class="language-flag" src="../../assets/flag-england.svg" alt=""><span>English</span></button>
-              <button class="language-option" type="button" role="menuitemradio" aria-checked="false" data-language="nl"><img class="language-flag" src="../../assets/flag-netherlands.svg" alt=""><span>Dutch</span></button>
-            </div>
-            <select id="language-select" class="language-sync-select" aria-label="Language" tabindex="-1" aria-hidden="true"><option value="en">English</option><option value="nl">Dutch</option></select>
-          </div>
-        </div>
-      </header>
-
-      <main class="hero results-hero">
-        <header class="page-heading">
-          <h1>Your trip is ready</h1>
-          <p>Your simulated flight and study session are set. This is a demo itinerary, not a real booking.</p>
-        </header>
-        <section class="booking-panel selection-panel" aria-live="polite">
-          <div id="selection-content">
-            <p class="selection-message">Loading your saved flight…</p>
-          </div>
-          <div class="selection-actions">
-            <a class="ghost-button results-link" id="back-to-results" href="../results/">Choose another flight</a>
-            <a class="search-button results-link" href="../">Plan another trip</a>
-          </div>
-        </section>
-      </main>
-    </div>
-  </div>
+  <p>Your study session is ready. <a href="../results/">Continue to your session</a>.</p>
 </body>
 </html>

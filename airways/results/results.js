@@ -418,14 +418,30 @@
         renderer.setPixelRatio(1);
         const modelUrl = new URL('models/A320.glb', document.baseURI).href;
         new GLTFLoader().load(modelUrl, gltf => {
-          const root = gltf.scene;
-          const bounds = new THREE.Box3().setFromObject(root);
+          const modelRoot = gltf.scene;
+          modelRoot.updateMatrixWorld(true);
+          const bounds = new THREE.Box3().setFromObject(modelRoot);
           const size = bounds.getSize(new THREE.Vector3());
           const center = bounds.getCenter(new THREE.Vector3());
-          root.position.sub(center);
-          const span = Math.max(size.x, size.y, size.z);
-          root.scale.setScalar(3.3 / span);
-          root.rotation.z = Math.PI / 2;
+          // The A320.glb is Y-up: nose along +X, up along +Y, right wing along +Z, wingspan = size.z.
+          // The map layer is Z-up with the nose along +Y and the right wing along +X, so the model is
+          // re-oriented inside a pivot group. The pivot sits on the plane's centre in plan view,
+          // so the plane yaws and banks around its own middle and stays on the runway centreline.
+          const fitScale = PLANE_MODEL_SPAN / size.z;
+          modelRoot.position.set(-center.x, -bounds.min.y + -GROUND_OFFSET / fitScale, -center.z);
+          const fit = new THREE.Group();
+          fit.scale.setScalar(fitScale);
+          fit.add(modelRoot);
+          const orient = new THREE.Group();
+          orient.quaternion.setFromRotationMatrix(new THREE.Matrix4().set(
+            0, 0, 1, 0,   // app X (right wing) <- model Z
+            1, 0, 0, 0,   // app Y (nose)       <- model X
+            0, 1, 0, 0,   // app Z (up)         <- model Y
+            0, 0, 0, 1
+          ));
+          orient.add(fit);
+          const root = new THREE.Group();
+          root.add(orient);
           root.traverse(object => { if (object.isMesh) { object.castShadow = false; object.frustumCulled = false; } });
           model = { root, parts: { strobes: [], beacons: [], landing: [], fans: [], gear: new THREE.Group() } };
           gear = model.parts.gear;
@@ -433,7 +449,7 @@
           const shadow = root.clone(true);
           const shadowMaterial = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.24, depthWrite: false, side: THREE.DoubleSide });
           shadow.traverse(object => { if (object.isMesh) object.material = shadowMaterial; });
-          shadow.scale.z = 0.02;
+          shadow.scale.z = 0.02; // flatten in map space (root has no rotation of its own)
           shadowScene.add(shadow);
           modelReady = true;
           mapInstance.triggerRepaint();

@@ -332,6 +332,7 @@ body.mode-break .study-session-panel .session-info { border-top-color:rgba(150,2
   .search-detail dd { font-size:.82rem; }
 }
 
+
 /* ---------- Liquid glass: one material for every button, field and card ---------- */
 /* Buttons use the exact recipe of the timer's Start / Reset buttons. */
 .search-button, .ghost-button, .glass-button {
@@ -483,6 +484,7 @@ body.mode-break .study-session-panel .session-info { border-top-color:rgba(150,2
   .pass-main { padding: 1.5rem 1.35rem; }
 }
 
+
 /* Map header buttons */
 .globe-actions { display: flex; flex-wrap: wrap; gap: .6rem; justify-content: flex-end; }
 .glass-button[aria-pressed="true"] { color: #124b86 !important; background: linear-gradient(118deg, rgba(150,225,255,.5), rgba(220,245,255,.28) 45%, rgba(110,175,255,.55)) !important; }
@@ -509,4 +511,17 @@ body.mode-break .study-session-panel .session-info { border-top-color:rgba(150,2
 .glass-button.is-success:hover, .ghost-button.is-success:hover, .search-button.is-success:hover {
   border-color: #fff !important; background-color: transparent !important;
   box-shadow: inset 2px -2px 1px -1px #fff, inset -2px 2px 1px -1px #fff, inset 5px -5px 1px -5px rgba(255,255,255,.9), inset -5px 5px 1px -5px rgba(255,255,255,.9), 0 15px 28px -12px rgba(24,120,65,.55), 0 0 30px -8px rgba(90,220,140,.6) !important;
+}
+
+/* ---------- Start/Pause: the same green go treatment as the other primary actions ---------- */
+.study-session-panel .controls .btn.is-success {
+  color: #14583a !important;
+  background: linear-gradient(118deg, rgba(190,255,222,.32), rgba(240,255,248,.2) 42%, rgba(167,235,194,.4)) !important;
+  background-image: linear-gradient(118deg, rgba(190,255,222,.32), rgba(240,255,248,.2) 42%, rgba(167,235,194,.4)) !important;
+  border: 1px solid rgba(255,255,255,.98) !important;
+  box-shadow: inset 2px -2px 1px -1px rgba(255,255,255,.98), inset -2px 2px 1px -1px rgba(255,255,255,.98), inset 5px -5px 1px -5px rgba(255,255,255,.72), inset -5px 5px 1px -5px rgba(255,255,255,.72), inset 0 0 1px rgba(20,90,50,.35), 0 8px 18px -10px rgba(24,120,65,.45), 0 0 0 1px rgba(34,197,94,.14), 0 0 26px -8px rgba(90,220,140,.55) !important;
+}
+.study-session-panel .controls .btn.is-success:hover {
+  border-color: #fff !important;
+  box-shadow: inset 2px -2px 1px -1px #fff, inset -2px 2px 1px -1px #fff, 0 18px 32px -12px rgba(24,120,65,.55), 0 0 34px -8px rgba(90,220,140,.7) !important;
 }

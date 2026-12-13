@@ -148,7 +148,32 @@
         }
       });
 
-      // Black crown mask trailing aft of the cockpit, tapering away like the A350's.
+      // A350-style black cockpit mask: wraps the crown over the windows, then sweeps up
+      // aft into the narrow crown stripe that fades out behind the cockpit.
+      const maskGrad = ctx.createLinearGradient(0, py(1.64), 0, py(1.36));
+      maskGrad.addColorStop(0, '#181d23');
+      maskGrad.addColorStop(1, '#10141a');
+      ctx.fillStyle = maskGrad;
+      // Starboard half: u = 0 is the crown seam, u = .272 is 98 degrees around.
+      ctx.beginPath();
+      ctx.moveTo(0, py(1.64));
+      ctx.lineTo(0.272 * W, py(1.64));
+      ctx.lineTo(0.272 * W, py(1.42));
+      ctx.quadraticCurveTo(0.262 * W, py(1.365), 0.084 * W, py(1.36));
+      ctx.lineTo(0, py(1.36));
+      ctx.closePath();
+      ctx.fill();
+      // Port half, mirrored around the crown seam.
+      ctx.beginPath();
+      ctx.moveTo(W, py(1.64));
+      ctx.lineTo(0.728 * W, py(1.64));
+      ctx.lineTo(0.728 * W, py(1.42));
+      ctx.quadraticCurveTo(0.738 * W, py(1.365), 0.916 * W, py(1.36));
+      ctx.lineTo(W, py(1.36));
+      ctx.closePath();
+      ctx.fill();
+
+      // Black crown stripe trailing aft of the cockpit, fading away like the A350's.
       const crownFade = ctx.createLinearGradient(0, py(1.4), 0, py(0.9));
       crownFade.addColorStop(0, 'rgba(17,21,26,.95)');
       crownFade.addColorStop(0.7, 'rgba(17,21,26,.55)');
@@ -179,51 +204,6 @@
       ctx.textAlign = 'center';
       ctx.fillText('StudyQ', 0, 0);
       ctx.restore();
-    });
-  }
-
-  // Cockpit canopy texture, A350-style: a matte black mask panel with six large rounded
-  // glass panes (three per side, front pair biggest) and a soft sky catch along their top.
-  // u runs around the band (u = .5 is the aircraft centreline), v from aft sill to nose edge.
-  function canopyTexture(THREE) {
-    return canvasTexture(THREE, 1024, 256, (ctx, W, H) => {
-      const mask = ctx.createLinearGradient(0, 0, 0, H);
-      mask.addColorStop(0, '#1c2127');
-      mask.addColorStop(0.5, '#12161b');
-      mask.addColorStop(1, '#1e242b');
-      ctx.fillStyle = mask;
-      ctx.fillRect(0, 0, W, H);
-
-      const rounded = (x, y, w, h, r) => {
-        ctx.beginPath();
-        ctx.moveTo(x + r, y);
-        ctx.arcTo(x + w, y, x + w, y + h, r);
-        ctx.arcTo(x + w, y + h, x, y + h, r);
-        ctx.arcTo(x, y + h, x, y, r);
-        ctx.arcTo(x, y, x + w, y, r);
-        ctx.closePath();
-      };
-      const pane = (u0, u1, v0, v1) => {
-        const x = u0 * W;
-        const y = v0 * H;
-        const w = (u1 - u0) * W;
-        const h = (v1 - v0) * H;
-        const g = ctx.createLinearGradient(0, y, 0, y + h);
-        g.addColorStop(0, '#41637f');
-        g.addColorStop(0.3, '#24405a');
-        g.addColorStop(1, '#0d1b28');
-        ctx.fillStyle = g;
-        rounded(x, y, w, h, Math.min(w, h) * 0.34);
-        ctx.fill();
-        ctx.strokeStyle = 'rgba(200,225,250,.26)';
-        ctx.lineWidth = 2.5;
-        ctx.stroke();
-      };
-      // [front pair, mid pair, small aft pair] mirrored around the nose centreline.
-      [[0.515, 0.715, 0.13, 0.87], [0.74, 0.885, 0.18, 0.82], [0.91, 0.985, 0.24, 0.74]].forEach(([a, b, c, d]) => {
-        pane(a, b, c, d);
-        pane(1 - b, 1 - a, c, d);
-      });
     });
   }
 
@@ -303,15 +283,48 @@
     const fuselageMaterial = physical({ map: fuselageTexture(THREE, profile), roughness: 0.34, metalness: 0.04, clearcoat: 0.6, clearcoatRoughness: 0.22 });
     root.add(new THREE.Mesh(new THREE.LatheGeometry(profile, 72), fuselageMaterial));
 
-    // Cockpit canopy, A350-style: a matte black mask band wrapped over the upper nose with
-    // six large rounded panes, floating a hair above the fuselage surface so it reads crisply.
+    // Cockpit, A350-style: the black mask is painted onto the nose (see fuselageTexture) and
+    // the windows are six separate curved glass panes that follow the fuselage surface, so
+    // the cockpit reads as real raked windows instead of a smooth visor wrapped over the nose.
+    const deg = value => value * Math.PI / 180;
     {
-      const band = profile.filter(point => point.y >= 1.4 && point.y <= 1.62);
-      const canopyProfile = new THREE.SplineCurve(band.map(point => new THREE.Vector2(point.x + 0.012, point.y))).getPoints(48);
-      const arc = Math.PI * 250 / 180; // wrap 250 degrees around; the belly stays open
-      const canopyGeometry = new THREE.LatheGeometry(canopyProfile, 64, -arc / 2, arc);
-      const canopyMaterial = physical({ map: canopyTexture(THREE), roughness: 0.3, metalness: 0.05, clearcoat: 0.45, clearcoatRoughness: 0.25 });
-      root.add(new THREE.Mesh(canopyGeometry, canopyMaterial));
+      const glassMaterial = physical({ color: '#0c1622', roughness: 0.06, metalness: 0.1, clearcoat: 1, clearcoatRoughness: 0.08 });
+      // Fuselage radius at a station, from the lathe profile (ordered tail to nose).
+      const radiusAt = y => {
+        let lo = 0;
+        let hi = profile.length - 1;
+        while (hi - lo > 1) {
+          const mid = (lo + hi) >> 1;
+          if (profile[mid].y <= y) lo = mid; else hi = mid;
+        }
+        const t = (y - profile[lo].y) / ((profile[hi].y - profile[lo].y) || 1);
+        return profile[lo].x + (profile[hi].x - profile[lo].x) * t;
+      };
+      // [thetaStart, thetaEnd (degrees from the crown), yAft, yForward] per pane; front pair biggest.
+      const panes = [
+        [6, 40, 1.5, 1.61],
+        [45, 70, 1.46, 1.585],
+        [75, 94, 1.43, 1.545]
+      ];
+      const lift = 0.011; // panes float a hair above the skin, like real bonded glass
+      panes.forEach(([t0, t1, yAft, yForward]) => {
+        [1, -1].forEach(sign => {
+          // A tapered shell segment: radius follows the nose taper, so each pane hugs the skin.
+          const geometry = new THREE.CylinderGeometry(
+            radiusAt(yForward) + lift,
+            radiusAt(yAft) + lift,
+            yForward - yAft,
+            14,
+            1,
+            true,
+            sign > 0 ? deg(t0) : deg(-t1),
+            deg(t1 - t0)
+          );
+          const pane = new THREE.Mesh(geometry, glassMaterial);
+          pane.position.y = (yForward + yAft) / 2;
+          root.add(pane);
+        });
+      });
     }
 
     // Wing-body fairing.

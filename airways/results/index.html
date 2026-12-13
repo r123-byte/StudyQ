@@ -14,7 +14,7 @@
   <link rel="stylesheet" href="../../language-switcher.css">
   <link rel="stylesheet" href="../../site-navigation.css?v=14">
   <link rel="stylesheet" href="../../site-ui-consistency.css?v=11">
-  <link rel="stylesheet" href="../airways.css?v=9">
+  <link rel="stylesheet" href="../airways.css?v=10">
   <style>
     html.has-site-sidebar body { padding-left:calc(var(--site-sidebar-width) + 1.5rem) !important; background-image:none !important; }
     .top-bar .brand-icon, .top-bar .brand-mark { display:inline-flex !important; width:42px !important; height:42px !important; flex:0 0 42px !important; border:0 !important; border-radius:0 !important; background:transparent !important; box-shadow:none !important; animation:none !important; }
@@ -34,7 +34,7 @@
   <script src="../airways-data.js" defer></script>
   <script src="../flight-history.js" defer></script>
   <script src="./map-loader.js?v=1" type="module"></script>
-  <script src="./plane-model.js?v=4" defer></script>
+  <script src="./plane-model.js?v=5" defer></script>
   <script src="./results.js?v=9" defer></script>
 </head>
 <body>
@@ -110,7 +110,7 @@
               <div class="session-info"><div class="session-info-item"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg><span>Current time:</span><strong id="current-time">--:--</strong></div></div>
             </div>
             <div class="controls">
-              <button class="btn btn-primary" type="button" id="btn-play"><svg id="play-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"></polygon></svg><span id="play-text">Start</span></button>
+              <button class="btn btn-primary is-success" type="button" id="btn-play"><svg id="play-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"></polygon></svg><span id="play-text">Start</span></button>
             </div>
             <p class="session-status" id="session-status" role="status" aria-live="polite"></p>
           </div>

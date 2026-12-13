@@ -11,6 +11,7 @@
   const GROUND_OFFSET = 0.62;      // model units from the plane's centre to the bottom of its wheels
   const CRUISE_HEIGHT = 3.4;       // how high above its shadow the plane flies, in model units
   const RUNWAY_ZOOM = 16;          // map zoom while taking off and landing
+  const IMMERSIVE_PITCH = 55;      // map tilt in fullscreen mode
   const TRAIL_PX = 220;            // length of the condensation trail on screen
 
   const data = window.StudyQAirways;
@@ -67,6 +68,11 @@
   let lastPct = -1;
   let lastFrame = 0;
   let lastSourceUpdate = 0;
+  let pointerHeld = false;    // a mouse button / finger is down on the map
+  let inputUntil = 0;         // wheel / keyboard input keeps the camera hands-off until this timestamp
+  let cameraTouched = false;  // the user has moved the camera themselves
+  let desiredPitch = null;    // pitch the camera should ease to (immersive mode), or null
+  let onProgress = () => {};  // immersive HUD hook
 
   function formatTime(seconds) {
     const hours = Math.floor(seconds / 3600);
@@ -311,6 +317,7 @@
     if (pct === lastPct) return;
     lastPct = pct;
     routeProgressLabel.textContent = `${pct}% along route`;
+    onProgress(pct);
   }
   function updateMap(fraction) {
     currentFraction = fraction;
@@ -701,45 +708,46 @@
     return RUNWAY_ZOOM;
   }
 
+  // The camera is only ever driven while it is following a plane in flight. Calling map.jumpTo() cancels every
+  // mouse/touch handler, so it must never run while the user is interacting, and never while the camera is free
+  // (not following, or the flight has not started), otherwise the map can neither be dragged nor held still.
+  const cameraIsFree = fraction => !following || (fraction <= 0 && !interval);
+
   // Keeps the plane in the middle of the map. While the user is dragging or zooming we leave the camera alone.
   function followCamera(fraction, state, dt) {
     lockTime += dt;
-    if (!fitCam || userGesture) return;
-    const idle = fraction <= 0 && !interval;
+    if (!fitCam) return;
+    if (userGesture || pointerHeld || performance.now() < inputUntil) { desiredPitch = null; return; }
+    if (cameraIsFree(fraction)) return;
     const current = map.getCenter();
-    let lng;
-    let lat;
-    let zoom;
-    if (!following || idle) {
-      lng = fitCam.center.lng;
-      lat = fitCam.center.lat;
-      zoom = fitCam.zoom;
-    } else {
-      zoom = scheduledZoom(state) + userZoomOffset;
-      // The plane flies above the ground, so with the map tilted it looks shifted up the screen.
-      // Aim a little ahead to cancel that. The shift is computed from the TARGET zoom, not the
-      // camera's current zoom, so the correction never chases the camera (that feedback loop is
-      // what made the follow jitter before).
-      const metersPerPixel = 78271.51696402048 * Math.cos(rad(state.lat)) / Math.pow(2, zoom);
-      const unitMeters = Math.max(PLANE_REAL_SPAN_M, PLANE_PIXEL_SPAN * metersPerPixel) / PLANE_MODEL_SPAN;
-      const height = (GROUND_OFFSET + state.alt * CRUISE_HEIGHT) * unitMeters;
-      const shift = height * Math.tan(rad(Math.min(map.getPitch(), 70)));
-      const bearing = rad(map.getBearing());
-      lat = state.lat + deg(shift * Math.cos(bearing) / EARTH_M);
-      lng = state.lng + deg(shift * Math.sin(bearing) / (EARTH_M * Math.cos(rad(state.lat))));
-    }
+    // The plane flies above the ground, so with the map tilted it looks shifted up the screen.
+    // Aim a little ahead to cancel that. The shift is computed from the TARGET zoom, not the
+    // camera's current zoom, so the correction never chases the camera (that feedback loop is
+    // what made the follow jitter before).
+    const zoom = scheduledZoom(state) + userZoomOffset;
+    const metersPerPixel = 78271.51696402048 * Math.cos(rad(state.lat)) / Math.pow(2, zoom);
+    const unitMeters = Math.max(PLANE_REAL_SPAN_M, PLANE_PIXEL_SPAN * metersPerPixel) / PLANE_MODEL_SPAN;
+    const height = (GROUND_OFFSET + state.alt * CRUISE_HEIGHT) * unitMeters;
+    const shift = height * Math.tan(rad(Math.min(map.getPitch(), 70)));
+    const bearing = rad(map.getBearing());
+    const lat = state.lat + deg(shift * Math.cos(bearing) / EARTH_M);
+    let lng = state.lng + deg(shift * Math.sin(bearing) / (EARTH_M * Math.cos(rad(state.lat))));
     lng += 360 * Math.round((current.lng - lng) / 360); // stay in the world copy the camera is in
+    const options = { center: [lng, lat], zoom };
+    // Tilt changes (entering/leaving fullscreen) are folded into the same jumpTo, because a separate easeTo would be cancelled by it.
+    if (desiredPitch !== null) {
+      const pitch = map.getPitch();
+      if (Math.abs(pitch - desiredPitch) < 0.05) { options.pitch = desiredPitch; desiredPitch = null; }
+      else options.pitch = lerp(pitch, desiredPitch, 1 - Math.exp(-dt / 0.45));
+    }
     // Rigid once locked: the camera simply sits on the smoothly moving target every frame.
     if (lockTime >= FOLLOW_EASE) {
-      map.jumpTo({ center: [lng, lat], zoom });
+      map.jumpTo(options);
       return;
     }
     // Gentle exponential ease (same constant for centre and zoom) so mode changes glide.
     const a = 1 - Math.exp(-dt / FOLLOW_TAU);
-    map.jumpTo({
-      center: [lerp(current.lng, lng, a), lerp(current.lat, lat, a)],
-      zoom: lerp(map.getZoom(), zoom, a)
-    });
+    map.jumpTo({ ...options, center: [lerp(current.lng, lng, a), lerp(current.lat, lat, a)], zoom: lerp(map.getZoom(), zoom, a) });
   }
 
   function updateSources(state) {
@@ -759,6 +767,10 @@
     setProgressLabel(fraction);
     planeState = stateAtDistance(distanceAt(fraction));
     followCamera(fraction, planeState, dt);
+    if (desiredPitch !== null && !userGesture && !pointerHeld && cameraIsFree(fraction)) {
+      map.easeTo({ pitch: desiredPitch, duration: 1100 });
+      desiredPitch = null;
+    }
     if (now - lastSourceUpdate > 140) {
       lastSourceUpdate = now;
       updateSources(planeState);
@@ -820,7 +832,16 @@
         if (status === 401 || status === 403) showMapProblem('MapTiler rejected the API key. Check the key and its allowed domains.');
       });
       // Panning releases the camera; zooming just adds to the automatic zoom; tilt and rotate are always yours.
-      map.on('movestart', event => { if (event.originalEvent) userGesture = true; });
+      // Raise the "hands off" flag as soon as the pointer goes down (not only once the map starts moving), because
+      // any camera call from our own animation loop would otherwise cancel the drag before it can begin.
+      container.addEventListener('pointerdown', () => { pointerHeld = true; cameraTouched = true; }, true);
+      const releasePointer = () => { pointerHeld = false; };
+      window.addEventListener('pointerup', releasePointer);
+      window.addEventListener('pointercancel', releasePointer);
+      window.addEventListener('blur', releasePointer);
+      container.addEventListener('wheel', () => { inputUntil = performance.now() + 400; cameraTouched = true; }, { passive: true });
+      container.addEventListener('keydown', () => { inputUntil = performance.now() + 400; cameraTouched = true; });
+      map.on('movestart', event => { if (event.originalEvent) { userGesture = true; cameraTouched = true; } });
       map.on('dragstart', event => { if (event.originalEvent) userPanned = true; });
       map.on('moveend', () => {
         if (!userGesture) return;
@@ -850,8 +871,8 @@
       };
 
       map.on('load', () => {
-        map.addSource('route', { type: 'geojson', data: lineFeature(flightPath.pts.map(p => [p.lng, p.lat])) });
-        map.addSource('route-flown', { type: 'geojson', data: lineFeature([[start.lng, start.lat]]) });
+        map.addSource('route', { type: 'geojson', tolerance: 0, data: lineFeature(flightPath.pts.map(p => [p.lng, p.lat])) });
+        map.addSource('route-flown', { type: 'geojson', tolerance: 0, data: lineFeature([[start.lng, start.lat]]) });
         const fadeWithZoom = max => ['interpolate', ['linear'], ['zoom'], 10, max, 12.5, 0];
         map.addLayer({ id: 'route-glow', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#62baff', 'line-width': 9, 'line-blur': 6, 'line-opacity': fadeWithZoom(0.4) } });
         map.addLayer({ id: 'route-line', type: 'line', source: 'route', layout: { 'line-join': 'round' }, paint: { 'line-color': '#9fe9ff', 'line-width': 2.5, 'line-opacity': fadeWithZoom(0.9), 'line-dasharray': [2, 2] } });
@@ -859,8 +880,8 @@
         map.addLayer(createPlaneLayer(mapLibs));
 
         const pins = [
-          new maplibregl.Marker({ element: createPin('origin', origin.code), anchor: 'center' }).setLngLat([start.lng, start.lat]).addTo(map),
-          new maplibregl.Marker({ element: createPin('destination', destination.code), anchor: 'center' }).setLngLat([flightPath.pts[flightPath.pts.length - 1].lng, flightPath.pts[flightPath.pts.length - 1].lat]).addTo(map)
+          new maplibregl.Marker({ element: createPin('origin', origin.code), anchor: 'center', subpixelPositioning: true }).setLngLat([start.lng, start.lat]).addTo(map),
+          new maplibregl.Marker({ element: createPin('destination', destination.code), anchor: 'center', subpixelPositioning: true }).setLngLat([flightPath.pts[flightPath.pts.length - 1].lng, flightPath.pts[flightPath.pts.length - 1].lat]).addTo(map)
         ];
         // Airport pins would sit on top of the runway, so hide them when zoomed in close.
         const syncPins = () => pins.forEach(pin => pin.getElement().classList.toggle('is-hidden', map.getZoom() > 9.5));
@@ -874,12 +895,19 @@
       });
 
       if ('ResizeObserver' in window) {
-        new window.ResizeObserver(() => { if (container.clientWidth > 0) map.resize(); }).observe(container);
+        new window.ResizeObserver(() => {
+          if (container.clientWidth <= 0) return;
+          map.resize();
+          if (mapReady && !cameraTouched && liveFraction() <= 0 && !interval) fitRoute(false);
+        }).observe(container);
       }
       document.getElementById('globe-reset').addEventListener('click', () => {
         userZoomOffset = 0;
+        cameraTouched = false;
         setFollowing(true);
-        map.jumpTo({ bearing: 0, pitch: MAP_PITCH });
+        const pitch = document.querySelector('.study-session-layout.is-immersive') ? IMMERSIVE_PITCH : MAP_PITCH;
+        if (liveFraction() <= 0 && !interval) fitRoute(true);
+        else map.jumpTo({ bearing: 0, pitch });
       });
       if (cameraToggle) cameraToggle.addEventListener('click', () => setFollowing(!following));
     } catch (error) {
@@ -930,6 +958,131 @@
   };
   window.addEventListener('pagehide', persistNow);
   document.addEventListener('visibilitychange', () => { if (document.hidden) persistNow(); });
+
+  // ── Immersive fullscreen map ─────────────────────────────────────────
+  // The whole map panel goes fullscreen (real Fullscreen API, with a fixed-position fallback for browsers that
+  // cannot, e.g. iPhone Safari). The page UI is replaced by a slim glass HUD that fades away while the flight runs.
+  function setupImmersive() {
+    const layout = document.querySelector('.study-session-layout');
+    const actions = document.querySelector('.globe-actions');
+    if (!layout || !actions) return;
+    const planeIcon = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5Z" transform="rotate(90 12 12)"></path></svg>';
+
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.id = 'map-fullscreen';
+    button.className = 'glass-button';
+    button.setAttribute('aria-pressed', 'false');
+    button.innerHTML = '<span>Fullscreen map</span>';
+    actions.insertBefore(button, document.getElementById('globe-reset'));
+
+    const hud = document.createElement('div');
+    hud.className = 'immersive-hud';
+    hud.innerHTML = `
+      <div class="hud-vignette"></div>
+      <div class="hud-top-left hud-glass hud-fade">
+        <div class="hud-route"><span>${origin.code}</span>${planeIcon}<span>${destination.code}</span></div>
+        <div class="hud-cities">${origin.city} → ${destination.city}</div>
+        <div class="hud-pct" data-hud="pct">0% along route</div>
+      </div>
+      <div class="hud-top-right hud-fade">
+        <button class="hud-btn hud-glass" type="button" data-hud="follow" aria-pressed="true"></button>
+        <button class="hud-btn hud-glass" type="button" data-hud="reset">Reset view</button>
+        <button class="hud-btn hud-glass" type="button" data-hud="exit">Exit fullscreen</button>
+      </div>
+      <div class="hud-dock hud-glass">
+        <div class="hud-mode hud-fade" data-hud="mode">Focus</div>
+        <div class="hud-time" data-hud="time" aria-hidden="true">--:--</div>
+        <button class="hud-play hud-fade" type="button" data-hud="play"><svg viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true" data-hud="play-icon"></svg><span data-hud="play-text">Start</span></button>
+      </div>
+      <div class="hud-progress" aria-hidden="true"><span class="hud-progress-fill" data-hud="fill"></span></div>`;
+    layout.append(hud);
+    const q = name => hud.querySelector(`[data-hud="${name}"]`);
+
+    // Mirror the real timer, play button and camera toggle so the HUD never drifts out of sync.
+    let lastPlay = '';
+    const sync = () => {
+      q('time').textContent = clock.textContent;
+      q('mode').textContent = modeText.textContent;
+      q('play-text').textContent = playText.textContent;
+      q('play-icon').innerHTML = playIcon.innerHTML;
+      q('follow').textContent = cameraToggle.querySelector('span').textContent;
+      q('follow').setAttribute('aria-pressed', cameraToggle.getAttribute('aria-pressed'));
+      if (playText.textContent !== lastPlay) { lastPlay = playText.textContent; wake(); }
+    };
+    const observer = new MutationObserver(sync);
+    [clock, modeText, playText, playIcon].forEach(el => observer.observe(el, { childList: true, characterData: true, subtree: true }));
+    observer.observe(cameraToggle, { attributes: true, childList: true, characterData: true, subtree: true });
+    onProgress = pct => { q('pct').textContent = `${pct}% along route`; q('fill').style.width = `${pct}%`; };
+
+    // Auto-hide: while a flight is running the HUD fades to just the clock after a few quiet seconds.
+    let idleTimer;
+    function wake() {
+      layout.classList.remove('hud-idle');
+      window.clearTimeout(idleTimer);
+      if (layout.classList.contains('is-immersive') && interval) idleTimer = window.setTimeout(() => layout.classList.add('hud-idle'), 3500);
+    }
+    ['pointermove', 'pointerdown', 'keydown', 'wheel', 'touchstart'].forEach(type => layout.addEventListener(type, wake, { passive: true }));
+
+    let usingFallback = false;
+    const resizeSoon = () => {
+      window.requestAnimationFrame(() => map && map.resize());
+      window.setTimeout(() => map && map.resize(), 300);
+    };
+    function enter() {
+      layout.classList.add('is-immersive');
+      document.documentElement.classList.add('immersive-lock');
+      button.setAttribute('aria-pressed', 'true');
+      button.firstElementChild.textContent = 'Exit fullscreen';
+      usingFallback = true;
+      const request = layout.requestFullscreen || layout.webkitRequestFullscreen;
+      if (request) {
+        try {
+          const result = request.call(layout, { navigationUI: 'hide' });
+          if (result && result.then) result.then(() => { usingFallback = false; }, () => { usingFallback = true; });
+          else usingFallback = false;
+        } catch (error) { usingFallback = true; }
+      }
+      if (map) desiredPitch = IMMERSIVE_PITCH;
+      sync();
+      wake();
+      resizeSoon();
+    }
+    function exit() {
+      layout.classList.remove('is-immersive', 'hud-idle');
+      document.documentElement.classList.remove('immersive-lock');
+      window.clearTimeout(idleTimer);
+      button.setAttribute('aria-pressed', 'false');
+      button.firstElementChild.textContent = 'Fullscreen map';
+      const active = document.fullscreenElement || document.webkitFullscreenElement;
+      if (active === layout) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+      usingFallback = false;
+      if (map) desiredPitch = MAP_PITCH;
+      resizeSoon();
+    }
+    const toggleImmersive = () => (layout.classList.contains('is-immersive') ? exit() : enter());
+
+    button.addEventListener('click', toggleImmersive);
+    q('exit').addEventListener('click', exit);
+    q('reset').addEventListener('click', () => document.getElementById('globe-reset').click());
+    q('follow').addEventListener('click', () => cameraToggle.click());
+    q('play').addEventListener('click', () => toggle.click());
+    // Leaving real fullscreen with Esc (or the browser UI) also leaves immersive mode.
+    const onFullscreenChange = () => {
+      const active = document.fullscreenElement || document.webkitFullscreenElement;
+      if (!active && layout.classList.contains('is-immersive') && !usingFallback) exit();
+    };
+    document.addEventListener('fullscreenchange', onFullscreenChange);
+    document.addEventListener('webkitfullscreenchange', onFullscreenChange);
+    document.addEventListener('keydown', event => {
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      if (/^(input|textarea|select)$/i.test(event.target.tagName)) return;
+      if ((event.key === 'f' || event.key === 'F') && map) { event.preventDefault(); toggleImmersive(); }
+      else if (event.key === 'Escape' && usingFallback && layout.classList.contains('is-immersive')) exit();
+    });
+    sync();
+  }
+  setupImmersive();
 
   toggle.addEventListener('click', () => {
     if (interval) {

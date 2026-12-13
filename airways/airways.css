@@ -525,3 +525,102 @@ body.mode-break .study-session-panel .session-info { border-top-color:rgba(150,2
   border-color: #fff !important;
   box-shadow: inset 2px -2px 1px -1px #fff, inset -2px 2px 1px -1px #fff, 0 18px 32px -12px rgba(24,120,65,.55), 0 0 34px -8px rgba(90,220,140,.7) !important;
 }
+
+/* ── Immersive fullscreen map ──────────────────────────────────────────
+   The whole map panel goes fullscreen; the page UI is swapped for a slim glass HUD (built in results.js). */
+.immersive-hud { display: none; }
+html.immersive-lock, html.immersive-lock body { overflow: hidden; }
+.study-session-layout.is-immersive {
+  position: fixed; inset: 0; z-index: 2147483000; display: block; width: 100%; max-width: none; height: 100%; margin: 0; padding: 0;
+  overflow: hidden; background: #04122a; -webkit-user-select: none; user-select: none;
+}
+.study-session-layout.is-immersive > .study-session-panel,
+.study-session-layout.is-immersive .globe-panel-heading,
+.study-session-layout.is-immersive .globe-route-caption { display: none !important; }
+.study-session-layout.is-immersive .globe-panel {
+  position: absolute; inset: 0; padding: 0; overflow: hidden; border: 0; border-radius: 0; background: none; box-shadow: none;
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+.study-session-layout.is-immersive .globe-stage { position: absolute; inset: 0; height: 100%; border: 0; border-radius: 0; touch-action: none; }
+
+.study-session-layout.is-immersive .immersive-hud {
+  position: absolute; inset: 0; z-index: 20; display: block; color: #fff; pointer-events: none;
+  font-family: 'Sofia Pro', system-ui, sans-serif;
+}
+.immersive-hud .hud-vignette {
+  position: absolute; inset: 0;
+  background: radial-gradient(130% 100% at 50% 45%, transparent 58%, rgba(2, 8, 20, .5) 100%),
+              linear-gradient(to bottom, rgba(2, 8, 20, .5), transparent 16%, transparent 76%, rgba(2, 8, 20, .62));
+}
+.immersive-hud .hud-glass {
+  border: 1px solid rgba(255, 255, 255, .2); background: rgba(8, 22, 44, .5);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .18), 0 18px 40px -18px rgba(0, 0, 0, .6);
+  -webkit-backdrop-filter: blur(18px) saturate(160%); backdrop-filter: blur(18px) saturate(160%);
+  transition: opacity .6s ease, background .6s ease, border-color .6s ease, box-shadow .6s ease, backdrop-filter .6s ease;
+}
+.immersive-hud .hud-fade { transition: opacity .6s ease; }
+
+.immersive-hud .hud-top-left {
+  position: absolute; top: max(1.1rem, env(safe-area-inset-top)); left: max(1.4rem, env(safe-area-inset-left));
+  padding: .7rem 1.1rem .75rem; border-radius: 1.3rem;
+}
+.immersive-hud .hud-route { display: flex; align-items: center; gap: .65rem; font-size: 1.55rem; font-weight: 800; letter-spacing: -.03em; line-height: 1.1; }
+.immersive-hud .hud-route svg { width: 1.1rem; height: 1.1rem; opacity: .85; }
+.immersive-hud .hud-cities { margin-top: .25rem; color: rgba(220, 236, 252, .8); font-size: .78rem; font-weight: 600; }
+.immersive-hud .hud-pct { margin-top: .15rem; color: #9fe9ff; font-size: .74rem; font-weight: 700; letter-spacing: .04em; }
+
+.immersive-hud .hud-top-right {
+  position: absolute; top: max(1.1rem, env(safe-area-inset-top)); right: calc(max(1.4rem, env(safe-area-inset-right)) + 44px);
+  display: flex; gap: .5rem; pointer-events: auto;
+}
+.immersive-hud .hud-btn {
+  min-height: 42px; padding: 0 1.05rem; border-radius: 999px; color: #fff; font: inherit; font-size: .82rem; font-weight: 700; cursor: pointer;
+}
+.immersive-hud .hud-btn:hover { background: rgba(40, 90, 150, .55); }
+.immersive-hud .hud-btn[aria-pressed="true"] { border-color: rgba(160, 215, 255, .7); background: rgba(70, 150, 230, .38); }
+
+.immersive-hud .hud-dock {
+  position: absolute; left: 50%; bottom: max(1.7rem, env(safe-area-inset-bottom)); transform: translateX(-50%);
+  display: flex; align-items: center; gap: 1.3rem; padding: .7rem .75rem .7rem 1.6rem; border-radius: 999px; pointer-events: auto; white-space: nowrap;
+}
+.immersive-hud .hud-mode { color: #9fe9ff; font-size: .7rem; font-weight: 800; letter-spacing: .16em; text-transform: uppercase; }
+.immersive-hud .hud-time {
+  font-size: clamp(2rem, 5vw, 3.2rem); font-variant-numeric: tabular-nums; font-weight: 800; letter-spacing: -.04em; line-height: 1;
+  text-shadow: 0 2px 16px rgba(0, 0, 0, .55);
+}
+.immersive-hud .hud-play {
+  display: inline-flex; align-items: center; gap: .5rem; padding: .85rem 1.45rem; border: 1px solid rgba(255, 255, 255, .55); border-radius: 999px;
+  background: linear-gradient(118deg, rgba(120, 235, 215, .5), rgba(110, 175, 255, .5)); color: #fff; font: inherit; font-size: .95rem; font-weight: 800; cursor: pointer;
+  transition: opacity .6s ease, transform .3s cubic-bezier(.34, 1.56, .64, 1);
+}
+.immersive-hud .hud-play:hover { transform: scale(1.04); }
+.immersive-hud .hud-play svg { width: 18px; height: 18px; }
+
+.immersive-hud .hud-progress { position: absolute; right: 0; bottom: 0; left: 0; height: 4px; background: rgba(255, 255, 255, .14); }
+.immersive-hud .hud-progress-fill {
+  display: block; width: 0; height: 100%; background: linear-gradient(90deg, #62baff, #9fe9ff); box-shadow: 0 0 12px rgba(120, 200, 255, .85);
+  transition: width .6s linear;
+}
+
+/* Quiet moment during a flight: everything fades except the clock, and the cursor hides. */
+.study-session-layout.hud-idle { cursor: none; }
+.study-session-layout.hud-idle .maplibregl-canvas-container, .study-session-layout.hud-idle .maplibregl-canvas { cursor: none !important; }
+.study-session-layout.hud-idle .hud-top-left,
+.study-session-layout.hud-idle .hud-top-right,
+.study-session-layout.hud-idle .hud-mode,
+.study-session-layout.hud-idle .hud-play,
+.study-session-layout.hud-idle .maplibregl-ctrl-top-right { opacity: 0; pointer-events: none; }
+.study-session-layout.hud-idle .hud-dock {
+  border-color: transparent; background: transparent; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; pointer-events: none;
+}
+.study-session-layout.is-immersive .maplibregl-ctrl-top-right { transition: opacity .6s ease; }
+
+@media (max-width: 700px) {
+  .immersive-hud .hud-top-right { top: auto; right: 50%; bottom: calc(max(1.7rem, env(safe-area-inset-bottom)) + 5.6rem); transform: translateX(50%); }
+  .immersive-hud .hud-dock { gap: .8rem; padding-left: 1.1rem; }
+  .immersive-hud .hud-mode { display: none; }
+  .immersive-hud .hud-route { font-size: 1.25rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .immersive-hud .hud-glass, .immersive-hud .hud-fade, .immersive-hud .hud-play, .immersive-hud .hud-progress-fill { transition: none; }
+}

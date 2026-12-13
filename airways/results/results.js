@@ -395,6 +395,16 @@
     let modelReady = false;
     let gear;
     let environmentReady = false;
+    const model_strobes = [];
+    const model_beacons = [];
+    let trailScene;
+    let trailRibbons = [];
+    let engineLateral = { right: 0.46, left: -0.5 }; // engine offsets from the centreline, in model units (set once the GLB is measured)
+    const wrap180 = degrees => ((degrees + 540) % 360) - 180;
+    const TRAIL_SAMPLES = 56;
+    const TRAIL_START = 0.3;     // model units behind the plane's centre where the trail starts (the engine exhausts)
+    const TRAIL_FADE_IN = 2.4;   // model units over which it fades in, so it appears behind the tail, not through it
+    const TRAIL_ENGINE_HEIGHT = 0.5; // model units below the plane's centre
     return {
       id: 'plane-3d',
       type: 'custom',
@@ -416,6 +426,39 @@
         renderer = new THREE.WebGLRenderer({ canvas: mapInstance.getCanvas(), context: gl, antialias: true });
         renderer.autoClear = false;
         renderer.setPixelRatio(1);
+        // Condensation trail, drawn in the same pass as the plane so it can never lag behind it.
+        // Three ribbons: a soft centre puff and one thin line per engine. Vertices carry their own alpha.
+        trailScene = new THREE.Scene();
+        const trailMaterial = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
+        const makeRibbon = config => {
+          const geometry = new THREE.BufferGeometry();
+          const positions = new Float32Array(TRAIL_SAMPLES * 3 * 3);
+          const colors = new Float32Array(TRAIL_SAMPLES * 3 * 4).fill(1);
+          const indices = [];
+          for (let i = 0; i < TRAIL_SAMPLES - 1; i += 1) {
+            for (let k = 0; k < 2; k += 1) {
+              const a = i * 3 + k;
+              const b = a + 1;
+              const c = a + 3;
+              const d = a + 4;
+              indices.push(a, c, b, b, c, d);
+            }
+          }
+          geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+          geometry.setAttribute('color', new THREE.BufferAttribute(colors, 4));
+          geometry.setIndex(indices);
+          const mesh = new THREE.Mesh(geometry, trailMaterial);
+          mesh.frustumCulled = false;
+          mesh.renderOrder = 2;
+          trailScene.add(mesh);
+          return { ...config, mesh, positions, colors };
+        };
+        trailRibbons = [
+          makeRibbon({ side: 0, w0: 0.3, w1: 0.62, alpha: 0.38 }),     // soft centre puff
+          makeRibbon({ side: -1, w0: 0.1, w1: 0.2, alpha: 0.95 }),     // port engine
+          makeRibbon({ side: 1, w0: 0.1, w1: 0.2, alpha: 0.95 })       // starboard engine
+        ];
+
         const modelUrl = new URL('models/A320.glb', document.baseURI).href;
         new GLTFLoader().load(modelUrl, gltf => {
           const modelRoot = gltf.scene;
@@ -451,6 +494,49 @@
           shadow.traverse(object => { if (object.isMesh) object.material = shadowMaterial; });
           shadow.scale.z = 0.02; // flatten in map space (root has no rotation of its own)
           shadowScene.add(shadow);
+
+          // Engine positions measured from the GLB (right engine z ≈ +5.0 m, left ≈ -5.4 m from the centreline).
+          engineLateral = { right: (4.95 - center.z) * fitScale, left: (-5.45 - center.z) * fitScale };
+
+          // Navigation lights, added to the model after the shadow clone so they cast no shadow.
+          // Positions are in the GLB's own space (nose +X, up +Y, right wing +Z), sizes in model units.
+          const glowTexture = (() => {
+            const canvas = document.createElement('canvas');
+            canvas.width = canvas.height = 64;
+            const ctx = canvas.getContext('2d');
+            const gradient = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+            gradient.addColorStop(0, 'rgba(255,255,255,1)');
+            gradient.addColorStop(0.28, 'rgba(255,255,255,.6)');
+            gradient.addColorStop(1, 'rgba(255,255,255,0)');
+            ctx.fillStyle = gradient;
+            ctx.fillRect(0, 0, 64, 64);
+            const texture = new THREE.CanvasTexture(canvas);
+            texture.colorSpace = THREE.SRGBColorSpace;
+            return texture;
+          })();
+          const addLight = (color, x, y, z, size, list) => {
+            const group = new THREE.Group();
+            group.position.set(x, y, z);
+            const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture, color, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+            glow.scale.setScalar(size * 3.2 / fitScale);
+            const core = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture, color, transparent: true, depthWrite: false, toneMapped: false }));
+            core.scale.setScalar(size * 1.1 / fitScale);
+            group.add(glow, core);
+            group.traverse(object => { object.frustumCulled = false; });
+            modelRoot.add(group);
+            if (list) list.push(group);
+            return group;
+          };
+          addLight('#22ff66', -6.9, 3.35, 17.6, 0.05);                      // starboard (right) wingtip: green
+          addLight('#ff2a3a', -6.9, 3.35, -17.65, 0.05);                    // port (left) wingtip: red
+          addLight('#ffffff', -21.3, 1.8, 0.05, 0.045);                     // steady white tail light
+          addLight('#ffffff', -7.5, 3.3, 17.5, 0.06, model_strobes);        // wingtip strobes
+          addLight('#ffffff', -7.5, 3.3, -17.55, 0.06, model_strobes);
+          addLight('#ffffff', -21.1, 2.1, 0.05, 0.06, model_strobes);       // tail strobe
+          addLight('#ff2a2a', -4, 2.75, 0, 0.06, model_beacons);            // anti-collision beacons, top and belly
+          addLight('#ff2a2a', -4, -1.75, 0, 0.06, model_beacons);
+          model.parts.strobes.push(...model_strobes);
+          model.parts.beacons.push(...model_beacons);
           modelReady = true;
           mapInstance.triggerRepaint();
         }, event => {
@@ -493,6 +579,8 @@
         const strobeOn = strobeCycle < 0.07 || (strobeCycle > 0.2 && strobeCycle < 0.27);
         const beaconOn = (t % 1.2) < 0.14;
         model.parts.gear.visible = alt < 0.2;
+        model.parts.strobes.forEach(light => { light.visible = strobeOn; });
+        model.parts.beacons.forEach(light => { light.visible = beaconOn; });
 
         const shadowOffset = alt * CRUISE_HEIGHT * scale * 0.45;
         const shadowTransform = new THREE.Matrix4()
@@ -510,6 +598,65 @@
         camera.projectionMatrix = matrix.clone().multiply(planeTransform).multiply(eye);
         renderer.clearDepth();
         renderer.render(planeScene, camera);
+
+        // Trail: vertices are built relative to the plane (in float64, then uploaded), so there is no
+        // float32 precision wobble at the huge mercator coordinates, and it is rebuilt every frame in
+        // lock-step with the plane and camera.
+        const metersPerUnit = spanMeters / PLANE_MODEL_SPAN;
+        const headDistance = planeState.dist - TRAIL_START * metersPerUnit;
+        const trailLength = Math.max(1, TRAIL_PX * metersPerPixel);
+        const n = TRAIL_SAMPLES;
+        const px = new Float64Array(n);
+        const py = new Float64Array(n);
+        const pz = new Float64Array(n);
+        const visibility = new Float64Array(n);
+        let anyVisible = false;
+        for (let i = 0; i < n; i += 1) {
+          const sample = stateAtDistance(headDistance - trailLength * (i / (n - 1)));
+          const sampleLng = lng + wrap180(sample.lng - planeState.lng);
+          const m = maplibregl.MercatorCoordinate.fromLngLat([sampleLng, sample.lat], 0);
+          px[i] = (m.x - position.x) / scale;
+          py[i] = -(m.y - position.y) / scale;
+          pz[i] = GROUND_OFFSET + sample.alt * CRUISE_HEIGHT - TRAIL_ENGINE_HEIGHT;
+          visibility[i] = smoothstep((sample.alt - 0.55) / 0.35);
+          if (visibility[i] > 0.01) anyVisible = true;
+        }
+        trailScene.visible = anyVisible;
+        if (anyVisible) {
+          // Smooth tangents from neighbouring samples (index 0 is the head, next to the plane).
+          const rx = new Float64Array(n);
+          const ry = new Float64Array(n);
+          for (let i = 0; i < n; i += 1) {
+            const fx = px[Math.max(i - 1, 0)] - px[Math.min(i + 1, n - 1)];
+            const fy = py[Math.max(i - 1, 0)] - py[Math.min(i + 1, n - 1)];
+            const len = Math.hypot(fx, fy) || 1;
+            rx[i] = fy / len;   // right-hand normal of the direction of travel
+            ry[i] = -fx / len;
+          }
+          const trailUnits = trailLength / metersPerUnit;
+          trailRibbons.forEach(ribbon => {
+            const lateral = ribbon.side === 0 ? 0 : ribbon.side > 0 ? engineLateral.right : engineLateral.left;
+            for (let i = 0; i < n; i += 1) {
+              const u = i / (n - 1);
+              const fadeIn = smoothstep(clamp(u * trailUnits / TRAIL_FADE_IN, 0, 1));
+              const alpha = ribbon.alpha * visibility[i] * fadeIn * Math.pow(1 - u, 1.3);
+              const half = lerp(ribbon.w0, ribbon.w1, u) / 2;
+              for (let k = 0; k < 3; k += 1) {
+                const offset = lateral + (k - 1) * half;
+                const v = (i * 3 + k) * 3;
+                ribbon.positions[v] = px[i] + rx[i] * offset;
+                ribbon.positions[v + 1] = py[i] + ry[i] * offset;
+                ribbon.positions[v + 2] = pz[i];
+                ribbon.colors[(i * 3 + k) * 4 + 3] = k === 1 ? alpha : 0;
+              }
+            }
+            ribbon.mesh.geometry.attributes.position.needsUpdate = true;
+            ribbon.mesh.geometry.attributes.color.needsUpdate = true;
+          });
+          const trailTransform = new THREE.Matrix4().makeTranslation(position.x, position.y, position.z).scale(flip);
+          camera.projectionMatrix = matrix.clone().multiply(trailTransform).multiply(eye);
+          renderer.render(trailScene, camera);
+        }
       }
     };
   }
@@ -600,30 +747,6 @@
     const flown = pts.slice(0, state.index + 1).map(p => [p.lng, p.lat]);
     flown.push([state.lng, state.lat]);
     map.getSource('route-flown').setData({ type: 'Feature', geometry: { type: 'LineString', coordinates: flown }, properties: {} });
-
-    // Condensation trail: a fixed on-screen length behind the engines, visible only at cruise height.
-    const metersPerPixel = 78271.51696402048 * Math.cos(rad(state.lat)) / Math.pow(2, map.getZoom());
-    const spanMeters = Math.max(PLANE_REAL_SPAN_M, PLANE_PIXEL_SPAN * metersPerPixel);
-    const headDistance = Math.max(0, state.dist - spanMeters / PLANE_MODEL_SPAN * 0.9);
-    const tailDistance = Math.max(0, headDistance - TRAIL_PX * metersPerPixel);
-    // The trail is drawn on the map surface, so slide it up the screen by the plane's height to keep it attached.
-    const lift = (GROUND_OFFSET + state.alt * CRUISE_HEIGHT) * spanMeters / PLANE_MODEL_SPAN * Math.tan(rad(Math.min(map.getPitch(), 70)));
-    const viewBearing = rad(map.getBearing());
-    const trail = [];
-    for (let i = 0; i <= 28; i += 1) {
-      const s = stateAtDistance(lerp(tailDistance, headDistance, i / 28));
-      const shiftedLat = s.lat + deg(lift * Math.cos(viewBearing) / EARTH_M);
-      const shiftedLng = s.lng + deg(lift * Math.sin(viewBearing) / (EARTH_M * Math.cos(rad(s.lat))));
-      trail.push([shiftedLng, shiftedLat]);
-    }
-    map.getSource('contrail').setData({ type: 'Feature', geometry: { type: 'LineString', coordinates: trail }, properties: {} });
-    const visible = smoothstep((state.alt - 0.55) / 0.35);
-    const engineOffset = 0.64 / PLANE_MODEL_SPAN * (spanMeters / metersPerPixel);
-    map.setPaintProperty('contrail-soft', 'line-opacity', 0.5 * visible);
-    map.setPaintProperty('contrail-left', 'line-opacity', 0.95 * visible);
-    map.setPaintProperty('contrail-right', 'line-opacity', 0.95 * visible);
-    map.setPaintProperty('contrail-left', 'line-offset', -engineOffset);
-    map.setPaintProperty('contrail-right', 'line-offset', engineOffset);
   }
 
   function frame(now) {
@@ -729,15 +852,10 @@
       map.on('load', () => {
         map.addSource('route', { type: 'geojson', data: lineFeature(flightPath.pts.map(p => [p.lng, p.lat])) });
         map.addSource('route-flown', { type: 'geojson', data: lineFeature([[start.lng, start.lat]]) });
-        map.addSource('contrail', { type: 'geojson', lineMetrics: true, data: lineFeature([[start.lng, start.lat]]) });
         const fadeWithZoom = max => ['interpolate', ['linear'], ['zoom'], 10, max, 12.5, 0];
         map.addLayer({ id: 'route-glow', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#62baff', 'line-width': 9, 'line-blur': 6, 'line-opacity': fadeWithZoom(0.4) } });
         map.addLayer({ id: 'route-line', type: 'line', source: 'route', layout: { 'line-join': 'round' }, paint: { 'line-color': '#9fe9ff', 'line-width': 2.5, 'line-opacity': fadeWithZoom(0.9), 'line-dasharray': [2, 2] } });
         map.addLayer({ id: 'route-flown', type: 'line', source: 'route-flown', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#ffffff', 'line-width': 4, 'line-opacity': fadeWithZoom(1) } });
-        const trailGradient = peak => ['interpolate', ['linear'], ['line-progress'], 0, 'rgba(255,255,255,0)', 0.35, `rgba(255,255,255,${peak * 0.45})`, 1, `rgba(255,255,255,${peak})`];
-        map.addLayer({ id: 'contrail-soft', type: 'line', source: 'contrail', layout: { 'line-cap': 'round' }, paint: { 'line-width': 14, 'line-blur': 7, 'line-opacity': 0, 'line-gradient': trailGradient(0.75) } });
-        map.addLayer({ id: 'contrail-left', type: 'line', source: 'contrail', layout: { 'line-cap': 'round' }, paint: { 'line-width': 3, 'line-blur': 1.2, 'line-opacity': 0, 'line-offset': -10, 'line-gradient': trailGradient(1) } });
-        map.addLayer({ id: 'contrail-right', type: 'line', source: 'contrail', layout: { 'line-cap': 'round' }, paint: { 'line-width': 3, 'line-blur': 1.2, 'line-opacity': 0, 'line-offset': 10, 'line-gradient': trailGradient(1) } });
         map.addLayer(createPlaneLayer(mapLibs));
 
         const pins = [

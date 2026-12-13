@@ -386,12 +386,14 @@
     }
   }
   // MapLibre custom layer: renders the plane (and its shadow) with Three.js inside the map's own WebGL context.
-  function createPlaneLayer({ maplibregl, THREE }) {
+  function createPlaneLayer({ maplibregl, THREE, GLTFLoader }) {
     let camera;
     let planeScene;
     let shadowScene;
     let renderer;
     let model;
+    let modelReady = false;
+    let gear;
     let environmentReady = false;
     return {
       id: 'plane-3d',
@@ -411,22 +413,33 @@
         const fill = new THREE.DirectionalLight(0xa9d0ff, 0.5);
         fill.position.set(0.7, 0.6, 0.35).normalize();
         planeScene.add(fill);
-        model = window.StudyQPlane.create(THREE);
-        planeScene.add(model.root);
-        const shadow = model.root.clone(true);
-        const shadowMaterial = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.24, depthWrite: false, side: THREE.DoubleSide });
-        shadow.traverse(object => {
-          if (object.userData.noShadow) object.visible = false;
-          else if (object.isMesh) object.material = shadowMaterial;
-        });
-        shadow.scale.z = 0.02;
-        shadowScene.add(shadow);
         renderer = new THREE.WebGLRenderer({ canvas: mapInstance.getCanvas(), context: gl, antialias: true });
         renderer.autoClear = false;
         renderer.setPixelRatio(1);
+        new GLTFLoader().load('./models/A320.glb', gltf => {
+          const root = gltf.scene;
+          const bounds = new THREE.Box3().setFromObject(root);
+          const size = bounds.getSize(new THREE.Vector3());
+          const center = bounds.getCenter(new THREE.Vector3());
+          root.position.sub(center);
+          const span = Math.max(size.x, size.y, size.z);
+          root.scale.setScalar(3.3 / span);
+          root.rotation.z = Math.PI / 2;
+          root.traverse(object => { if (object.isMesh) { object.castShadow = false; object.frustumCulled = false; } });
+          model = { root, parts: { strobes: [], beacons: [], landing: [], fans: [], gear: new THREE.Group() } };
+          gear = model.parts.gear;
+          planeScene.add(root);
+          const shadow = root.clone(true);
+          const shadowMaterial = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.24, depthWrite: false, side: THREE.DoubleSide });
+          shadow.traverse(object => { if (object.isMesh) object.material = shadowMaterial; });
+          shadow.scale.z = 0.02;
+          shadowScene.add(shadow);
+          modelReady = true;
+          mapInstance.triggerRepaint();
+        }, undefined, error => console.error('[StudyQ Airways] A320 model failed to load:', error));
       },
       render(gl, args) {
-        if (!planeState) return;
+        if (!planeState || !modelReady) return;
         // Three keeps its own idea of the viewport; resync it every frame or the plane drifts after any resize.
         renderer.setViewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
         if (!environmentReady) {
@@ -457,12 +470,7 @@
         const strobeCycle = t % 1.4;
         const strobeOn = strobeCycle < 0.07 || (strobeCycle > 0.2 && strobeCycle < 0.27);
         const beaconOn = (t % 1.2) < 0.14;
-        model.parts.strobes.forEach(light => { light.visible = strobeOn; });
-        model.parts.beacons.forEach(light => { light.visible = beaconOn; });
-        model.parts.landing.forEach(light => { light.visible = alt < 0.3; });
         model.parts.gear.visible = alt < 0.2;
-        const spin = alt > 0 || planeState.dist > 0 ? t * 14 : 0;
-        model.parts.fans.forEach(fan => { fan.rotation.y = spin; });
 
         const shadowOffset = alt * CRUISE_HEIGHT * scale * 0.45;
         const shadowTransform = new THREE.Matrix4()

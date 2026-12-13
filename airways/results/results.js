@@ -7,8 +7,8 @@
   const MAP_PITCH = 35;            // 0 = straight top-down, higher = more tilted
   const PLANE_PIXEL_SPAN = 64;     // wingspan on screen (CSS px) when zoomed out
   const PLANE_REAL_SPAN_M = 45;    // wingspan in metres when zoomed in on a runway
-  const PLANE_MODEL_SPAN = window.StudyQPlane?.SPAN || 3.3;
-  const GROUND_OFFSET = window.StudyQPlane?.GROUND_OFFSET || 0.62;
+  const PLANE_MODEL_SPAN = 3.3;    // wingspan of the 3D model, in model units
+  const GROUND_OFFSET = 0.62;      // model units from the plane's centre to the bottom of its wheels
   const CRUISE_HEIGHT = 3.4;       // how high above its shadow the plane flies, in model units
   const RUNWAY_ZOOM = 16;          // map zoom while taking off and landing
   const TRAIL_PX = 220;            // length of the condensation trail on screen
@@ -32,6 +32,7 @@
   const skipButton = document.getElementById('btn-skip');
   const currentTime = document.getElementById('current-time');
   const fallback = document.getElementById('globe-fallback');
+  const cameraToggle = document.getElementById('camera-toggle');
   const flights = window.StudyQFlights;
   const routeProgressLabel = document.getElementById('route-progress-label');
   let interval;
@@ -55,7 +56,12 @@
   let currentFraction = 0;
   let fitRoute = () => {};
   let fitCam = null;
-  let autoCamera = true;
+  let following = true;       // camera locked on the plane
+  let userZoomOffset = 0;     // zoom the user added on top of the automatic zoom
+  let userGesture = false;
+  let userPanned = false;
+  let lockTime = 0;           // seconds since the camera mode last changed
+  let cruiseZoom = 8;
   let lastPct = -1;
   let lastFrame = 0;
   let lastSourceUpdate = 0;
@@ -254,9 +260,9 @@
     }
 
     // Time split: take-off and landing get their own slices of the timer, cruise gets the rest.
-    const w1 = clamp(clamp(focusSeconds * 0.06, 60, 240) / focusSeconds, 0.001, 0.2);
-    const w3 = clamp(clamp(focusSeconds * 0.07, 70, 270) / focusSeconds, 0.001, 0.22);
-    return { pts, cum, head, alt, pitch, bank, dD, dE, w1, w3, end: cum[cum.length - 1], depRunway: dep.name, arrRunway: arr.name };
+    const w1 = clamp(clamp(focusSeconds * 0.08, 90, 300) / focusSeconds, 0.001, 0.2);
+    const w3 = clamp(clamp(focusSeconds * 0.11, 150, 420) / focusSeconds, 0.001, 0.22);
+    return { pts, cum, head, alt, pitch, bank, dLift, dD, dE, dTouch, w1, w3, end: cum[cum.length - 1], depRunway: dep.name, arrRunway: arr.name };
   }
 
   // Maps timer progress (0..1) to a distance along the flight: accelerate on take-off, decelerate on landing.
@@ -320,9 +326,6 @@
     const done = routeElapsed >= focusSeconds;
     flights.update(flightId, { elapsed: Math.floor(routeElapsed), status: done ? 'completed' : 'ongoing' });
   }
-  function updateFlightProgress() {
-    if (mode === 'focus') persistFlight(focusElapsed + totalSeconds - remainingSeconds);
-  }
   function startFlightRecord() {
     if (!flights || flightId) return;
     flightId = flights.create({ origin: origin.code, destination: destination.code, duration: duration[0], total: focusSeconds });
@@ -380,34 +383,33 @@
       setClock();
     }
   }
-  // MapLibre custom layer: uses the supplied plane-model.js aircraft.
+  // MapLibre custom layer: renders the plane (and its shadow) with Three.js inside the map's own WebGL context.
   function createPlaneLayer({ maplibregl, THREE }) {
     let camera;
     let planeScene;
     let shadowScene;
     let renderer;
     let model;
+    let environmentReady = false;
     return {
       id: 'plane-3d',
       type: 'custom',
       renderingMode: '3d',
       onAdd(mapInstance, gl) {
+        // A virtual camera 20 units above the plane gives reflections and highlights a sensible viewpoint.
         camera = new THREE.Camera();
+        camera.position.set(0, 0, 20);
+        camera.updateMatrixWorld(true);
         planeScene = new THREE.Scene();
         shadowScene = new THREE.Scene();
-        planeScene.add(new THREE.AmbientLight(0xffffff, 1.1));
-        planeScene.add(new THREE.HemisphereLight(0xdff0ff, 0x6b7f93, 1.2));
-        const sun = new THREE.DirectionalLight(0xfff4e0, 2.6);
+        planeScene.add(new THREE.HemisphereLight(0xdff0ff, 0x6b7f93, 0.35));
+        const sun = new THREE.DirectionalLight(0xfff4e0, 2.1);
         sun.position.set(-0.5, -0.4, 1).normalize();
         planeScene.add(sun);
-        const fill = new THREE.DirectionalLight(0xa9d0ff, 0.9);
+        const fill = new THREE.DirectionalLight(0xa9d0ff, 0.5);
         fill.position.set(0.7, 0.6, 0.35).normalize();
         planeScene.add(fill);
-        if (!window.StudyQPlane) throw new Error('The StudyQ Airways plane model did not load');
-        renderer = new THREE.WebGLRenderer({ canvas: mapInstance.getCanvas(), context: gl, antialias: true });
-        renderer.autoClear = false;
         model = window.StudyQPlane.create(THREE);
-        planeScene.environment = window.StudyQPlane.createEnvironment(THREE, renderer);
         planeScene.add(model.root);
         const shadow = model.root.clone(true);
         const shadowMaterial = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.24, depthWrite: false, side: THREE.DoubleSide });
@@ -417,9 +419,24 @@
         });
         shadow.scale.z = 0.02;
         shadowScene.add(shadow);
+        renderer = new THREE.WebGLRenderer({ canvas: mapInstance.getCanvas(), context: gl, antialias: true });
+        renderer.autoClear = false;
+        renderer.setPixelRatio(1);
       },
       render(gl, args) {
         if (!planeState) return;
+        // Three keeps its own idea of the viewport; resync it every frame or the plane drifts after any resize.
+        renderer.setViewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
+        if (!environmentReady) {
+          environmentReady = true;
+          try {
+            planeScene.environment = window.StudyQPlane.createEnvironment(THREE, renderer);
+            planeScene.environmentIntensity = 0.85;
+          } catch (error) {
+            console.warn('[StudyQ Airways] Plane reflections unavailable:', error);
+          }
+          renderer.setViewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
+        }
         const matrix = new THREE.Matrix4().fromArray(args?.defaultProjectionData?.mainMatrix ?? args?.modelViewProjectionMatrix ?? args);
         const { lat, heading, pitch, bank, alt } = planeState;
         // Draw the plane in the world copy the camera is looking at (matters on routes across the date line).
@@ -432,6 +449,7 @@
         const flip = new THREE.Vector3(scale, -scale, scale);
         const yaw = new THREE.Matrix4().makeRotationZ(-rad(heading));
         const roll = new THREE.Matrix4().makeRotationY(rad(bank));
+        const eye = new THREE.Matrix4().makeTranslation(0, 0, 20); // cancels the virtual camera's view transform
 
         const t = performance.now() / 1000;
         const strobeCycle = t % 1.4;
@@ -439,13 +457,16 @@
         const beaconOn = (t % 1.2) < 0.14;
         model.parts.strobes.forEach(light => { light.visible = strobeOn; });
         model.parts.beacons.forEach(light => { light.visible = beaconOn; });
+        model.parts.landing.forEach(light => { light.visible = alt < 0.3; });
         model.parts.gear.visible = alt < 0.2;
+        const spin = alt > 0 || planeState.dist > 0 ? t * 14 : 0;
+        model.parts.fans.forEach(fan => { fan.rotation.y = spin; });
 
         const shadowOffset = alt * CRUISE_HEIGHT * scale * 0.45;
         const shadowTransform = new THREE.Matrix4()
           .makeTranslation(position.x + shadowOffset, position.y + shadowOffset, position.z + scale * 0.01)
           .scale(flip).multiply(yaw).multiply(roll);
-        camera.projectionMatrix = matrix.clone().multiply(shadowTransform);
+        camera.projectionMatrix = matrix.clone().multiply(shadowTransform).multiply(eye);
         renderer.resetState();
         renderer.render(shadowScene, camera);
 
@@ -454,7 +475,7 @@
           .makeTranslation(position.x, position.y, position.z + lift)
           .scale(flip).multiply(yaw)
           .multiply(new THREE.Matrix4().makeRotationX(rad(pitch)).multiply(roll));
-        camera.projectionMatrix = matrix.clone().multiply(planeTransform);
+        camera.projectionMatrix = matrix.clone().multiply(planeTransform).multiply(eye);
         renderer.clearDepth();
         renderer.render(planeScene, camera);
       }
@@ -475,24 +496,60 @@
   }
 
   // ── Camera, lines and animation loop ─────────────────────────────────
+  function setFollowing(on) {
+    following = on;
+    lockTime = 0;
+    if (!cameraToggle) return;
+    cameraToggle.setAttribute('aria-pressed', String(on));
+    cameraToggle.querySelector('span').textContent = on ? 'Following plane' : 'Follow plane';
+  }
+
+  // Zoom for the current stage of the flight: close on the runway, wider in the climb, widest at cruise.
+  function scheduledZoom(state) {
+    const { dLift, dD, dE, dTouch } = flightPath;
+    const climbEnd = dD + 15000;
+    const descentStart = dE - 15000;
+    const d = state.dist;
+    if (d <= dLift) return RUNWAY_ZOOM;
+    if (d < climbEnd) return lerp(RUNWAY_ZOOM, cruiseZoom, smoothstep((d - dLift) / (climbEnd - dLift)));
+    if (d <= descentStart) return cruiseZoom;
+    if (d < dTouch) return lerp(cruiseZoom, RUNWAY_ZOOM, smoothstep((d - descentStart) / (dTouch - descentStart)));
+    return RUNWAY_ZOOM;
+  }
+
+  // Keeps the plane in the middle of the map. While the user is dragging or zooming we leave the camera alone.
   function followCamera(fraction, state, dt) {
-    if (!autoCamera || !fitCam) return;
+    lockTime += dt;
+    if (!fitCam || userGesture) return;
     const idle = fraction <= 0 && !interval;
-    let k = 0; // 1 = zoomed on the runway, 0 = whole route in view
-    if (!idle) {
-      if (fraction < flightPath.w1) k = 1 - smoothstep(fraction / flightPath.w1);
-      else if (fraction > 1 - flightPath.w3) k = smoothstep((fraction - (1 - flightPath.w3)) / flightPath.w3);
-    }
     const current = map.getCenter();
-    const wrap = 360 * Math.round((state.lng - current.lng) / 360);
-    const fitLng = fitCam.center.lng - 360 * Math.round((fitCam.center.lng - current.lng) / 360);
-    const targetLng = lerp(fitLng, state.lng - wrap, k);
-    const targetLat = lerp(fitCam.center.lat, state.lat, k);
-    const targetZoom = lerp(fitCam.zoom, RUNWAY_ZOOM, k);
-    const a = 1 - Math.exp(-dt / 0.6);
+    let lng;
+    let lat;
+    let zoom;
+    if (!following || idle) {
+      lng = fitCam.center.lng;
+      lat = fitCam.center.lat;
+      zoom = fitCam.zoom;
+    } else {
+      lng = state.lng;
+      lat = state.lat;
+      zoom = scheduledZoom(state) + userZoomOffset;
+      // The plane flies above the ground, so with the map tilted it looks shifted up the screen. Aim a little ahead to cancel that.
+      const metersPerPixel = 78271.51696402048 * Math.cos(rad(lat)) / Math.pow(2, map.getZoom());
+      const unitMeters = Math.max(PLANE_REAL_SPAN_M, PLANE_PIXEL_SPAN * metersPerPixel) / PLANE_MODEL_SPAN;
+      const height = (GROUND_OFFSET + state.alt * CRUISE_HEIGHT) * unitMeters;
+      const shift = height * Math.tan(rad(Math.min(map.getPitch(), 70)));
+      const bearing = rad(map.getBearing());
+      lat += deg(shift * Math.cos(bearing) / EARTH_M);
+      lng += deg(shift * Math.sin(bearing) / (EARTH_M * Math.cos(rad(lat))));
+    }
+    lng += 360 * Math.round((current.lng - lng) / 360); // stay in the world copy the camera is in
+    // Gentle at first so mode changes glide, then almost rigid so the plane never drifts off-centre.
+    const tau = lerp(0.7, 0.05, smoothstep(lockTime / 2));
+    const a = 1 - Math.exp(-dt / tau);
     map.jumpTo({
-      center: [lerp(current.lng, targetLng, a), lerp(current.lat, targetLat, a)],
-      zoom: lerp(map.getZoom(), targetZoom, a)
+      center: [lerp(current.lng, lng, a), lerp(current.lat, lat, a)],
+      zoom: lerp(map.getZoom(), zoom, 1 - Math.exp(-dt / Math.max(0.2, tau)))
     });
   }
 
@@ -507,10 +564,15 @@
     const spanMeters = Math.max(PLANE_REAL_SPAN_M, PLANE_PIXEL_SPAN * metersPerPixel);
     const headDistance = Math.max(0, state.dist - spanMeters / PLANE_MODEL_SPAN * 0.9);
     const tailDistance = Math.max(0, headDistance - TRAIL_PX * metersPerPixel);
+    // The trail is drawn on the map surface, so slide it up the screen by the plane's height to keep it attached.
+    const lift = (GROUND_OFFSET + state.alt * CRUISE_HEIGHT) * spanMeters / PLANE_MODEL_SPAN * Math.tan(rad(Math.min(map.getPitch(), 70)));
+    const viewBearing = rad(map.getBearing());
     const trail = [];
     for (let i = 0; i <= 28; i += 1) {
       const s = stateAtDistance(lerp(tailDistance, headDistance, i / 28));
-      trail.push([s.lng, s.lat]);
+      const shiftedLat = s.lat + deg(lift * Math.cos(viewBearing) / EARTH_M);
+      const shiftedLng = s.lng + deg(lift * Math.sin(viewBearing) / (EARTH_M * Math.cos(rad(s.lat))));
+      trail.push([shiftedLng, shiftedLat]);
     }
     map.getSource('contrail').setData({ type: 'Feature', geometry: { type: 'LineString', coordinates: trail }, properties: {} });
     const visible = smoothstep((state.alt - 0.55) / 0.35);
@@ -592,9 +654,19 @@
         const status = event?.error?.status;
         if (status === 401 || status === 403) showMapProblem('MapTiler rejected the API key. Check the key and its allowed domains.');
       });
-      // Any manual pan, zoom, tilt or rotate hands the camera to the user until "Reset view".
-      ['dragstart', 'zoomstart', 'rotatestart', 'pitchstart'].forEach(name => {
-        map.on(name, event => { if (event.originalEvent) autoCamera = false; });
+      // Panning releases the camera; zooming just adds to the automatic zoom; tilt and rotate are always yours.
+      map.on('movestart', event => { if (event.originalEvent) userGesture = true; });
+      map.on('dragstart', event => { if (event.originalEvent) userPanned = true; });
+      map.on('moveend', () => {
+        if (!userGesture) return;
+        userGesture = false;
+        if (userPanned) {
+          userPanned = false;
+          setFollowing(false);
+        } else if (following && planeState && fitCam && !(liveFraction() <= 0 && !interval)) {
+          userZoomOffset = clamp(map.getZoom() - scheduledZoom(planeState), -6, 4);
+          lockTime = 0;
+        }
       });
 
       fitRoute = (animate = true) => {
@@ -607,6 +679,7 @@
         const cam = map.cameraForBounds(bounds, { padding: pad, maxZoom: 6 });
         if (!cam) return;
         fitCam = { center: { lng: cam.center.lng, lat: cam.center.lat }, zoom: cam.zoom };
+        cruiseZoom = clamp(cam.zoom + 2.5, 6.5, 9);
         if (animate) map.easeTo({ center: cam.center, zoom: cam.zoom, pitch: MAP_PITCH, bearing: 0, duration: 900 });
         else map.jumpTo({ center: cam.center, zoom: cam.zoom, pitch: MAP_PITCH, bearing: 0 });
       };
@@ -630,7 +703,7 @@
           new maplibregl.Marker({ element: createPin('destination', destination.code), anchor: 'center' }).setLngLat([flightPath.pts[flightPath.pts.length - 1].lng, flightPath.pts[flightPath.pts.length - 1].lat]).addTo(map)
         ];
         // Airport pins would sit on top of the runway, so hide them when zoomed in close.
-        const syncPins = () => pins.forEach(pin => { pin.getElement().style.opacity = map.getZoom() > 9.5 ? '0' : '1'; });
+        const syncPins = () => pins.forEach(pin => pin.getElement().classList.toggle('is-hidden', map.getZoom() > 9.5));
         map.on('zoom', syncPins);
 
         mapReady = true;
@@ -644,16 +717,16 @@
         new window.ResizeObserver(() => { if (container.clientWidth > 0) map.resize(); }).observe(container);
       }
       document.getElementById('globe-reset').addEventListener('click', () => {
-        autoCamera = true;
-        if (fraction0()) fitRoute(true);
-        else map.jumpTo({ bearing: 0, pitch: MAP_PITCH });
+        userZoomOffset = 0;
+        setFollowing(true);
+        map.jumpTo({ bearing: 0, pitch: MAP_PITCH });
       });
+      if (cameraToggle) cameraToggle.addEventListener('click', () => setFollowing(!following));
     } catch (error) {
       console.error('[StudyQ Airways] Map could not initialize:', error);
       showMapProblem('The interactive map is unavailable in this browser. Your study timer is still ready.');
     }
   }
-  const fraction0 = () => liveFraction() <= 0 && !interval;
 
   backLink.href = `../?${new URLSearchParams({ origin: origin?.code || '', destination: destination?.code || '', duration: duration?.[0] || '60' })}`;
   document.getElementById('origin-city').textContent = origin?.city || '';
@@ -689,14 +762,13 @@
     if (interval) {
       remainingSeconds = Math.max(0, Math.ceil((endAt - Date.now()) / 1000));
       stopTimer();
-      updateFlightProgress();
       setClock();
       status.textContent = 'Session paused. The simulated route has paused too.';
       return;
     }
     if (remainingSeconds === 0) remainingSeconds = totalSeconds;
     if (mode === 'focus') startFlightRecord();
-    autoCamera = true;
+    if (currentFraction <= 0) { userZoomOffset = 0; setFollowing(true); }
     endAt = Date.now() + remainingSeconds * 1000;
     status.textContent = mode === 'focus' ? 'Focus session in progress. Simulated route position follows the timer.' : 'Break timer in progress.';
     tick();
@@ -711,7 +783,8 @@
       flightId = null;
       window.history.replaceState(null, '', `?${flightParams(false)}`);
     }
-    autoCamera = true;
+    userZoomOffset = 0;
+    setFollowing(true);
     setMode('focus');
     focusElapsed = 0;
     completedFocusSessions = 0;
@@ -730,7 +803,6 @@
       setMode('focus');
       if (focusElapsed >= focusSeconds) focusElapsed = 0;
     }
-    updateFlightProgress();
     setClock();
     status.textContent = mode === 'focus' ? 'Next focus block is ready.' : 'Break is ready. Start when you are ready.';
   });

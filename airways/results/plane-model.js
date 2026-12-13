@@ -180,7 +180,7 @@
 
       // Airline name above the windows (reads toward the nose on the right side, like real liveries).
       ctx.fillStyle = '#174f87';
-      ctx.font = 'italic 800 74px "Trebuchet MS", Arial, sans-serif';
+      ctx.font = 'italic 800 62px "Trebuchet MS", Arial, sans-serif';
       ctx.textBaseline = 'middle';
       ctx.save();
       ctx.translate(0.178 * W, (py(0.15) + py(0.15)) / 2);
@@ -355,7 +355,7 @@
       const bulb = (c, r) => {
         const group = new THREE.Group();
         group.add(new THREE.Mesh(new THREE.SphereGeometry(r, 12, 8), new THREE.MeshBasicMaterial({ color: c })));
-        group.add(new THREE.Mesh(new THREE.SphereGeometry(r * 4.2, 12, 8), new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.3, blending: THREE.AdditiveBlending, depthWrite: false })));
+        group.add(new THREE.Mesh(new THREE.SphereGeometry(r * 2.6, 12, 8), new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.2, blending: THREE.AdditiveBlending, depthWrite: false })));
         return noShadow(group);
       };
       const nav = bulb(color, 0.05);
@@ -459,7 +459,7 @@
     const bulbAt = (color, radius, x, y, z) => {
       const g = new THREE.Group();
       g.add(new THREE.Mesh(new THREE.SphereGeometry(radius, 12, 8), new THREE.MeshBasicMaterial({ color })));
-      g.add(new THREE.Mesh(new THREE.SphereGeometry(radius * 4.2, 12, 8), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.3, blending: THREE.AdditiveBlending, depthWrite: false })));
+      g.add(new THREE.Mesh(new THREE.SphereGeometry(radius * 2.6, 12, 8), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.2, blending: THREE.AdditiveBlending, depthWrite: false })));
       g.position.set(x, y, z);
       return noShadow(g);
     };

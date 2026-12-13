@@ -26,14 +26,12 @@
   const clock = document.getElementById('session-time');
   const status = document.getElementById('session-status');
   const toggle = document.getElementById('btn-play');
-  const reset = document.getElementById('btn-reset');
   const playText = document.getElementById('play-text');
   const playIcon = document.getElementById('play-icon');
   const modeText = document.getElementById('mode-text');
   const modeIcon = document.getElementById('mode-icon');
   const timerPanel = document.querySelector('.study-session-panel');
   const fullscreenButton = document.getElementById('btn-fullscreen');
-  const skipButton = document.getElementById('btn-skip');
   const currentTime = document.getElementById('current-time');
   const fallback = document.getElementById('globe-fallback');
   const cameraToggle = document.getElementById('camera-toggle');
@@ -374,7 +372,7 @@
         focusElapsed = Math.min(focusSeconds, focusElapsed + totalSeconds);
         completedFocusSessions += 1;
         setMode(completedFocusSessions % cycleLength === 0 ? 'longBreak' : 'shortBreak');
-        status.textContent = 'Focus block complete. Take a break, or skip ahead when you are ready.';
+        status.textContent = 'Focus block complete. Take a break before the next one.';
       } else {
         setMode('focus');
         if (focusElapsed >= focusSeconds) {
@@ -752,7 +750,6 @@
     document.getElementById('session-title').textContent = 'Choose a route first';
     status.textContent = 'Return to Airways and choose two different airports and a study duration.';
     toggle.disabled = true;
-    reset.disabled = true;
     document.getElementById('globe-reset').disabled = true;
     clock.textContent = '—';
     fallback.textContent = 'Choose a valid route to show the map.';
@@ -802,37 +799,6 @@
     tick();
     interval = window.setInterval(tick, 1000);
     setClock();
-  });
-  reset.addEventListener('click', () => {
-    stopTimer();
-    if (flights && flightId) {
-      const record = flights.get(flightId);
-      if (record && record.status !== 'completed') flights.remove(flightId);
-      flightId = null;
-      window.history.replaceState(null, '', `?${flightParams(false)}`);
-    }
-    userZoomOffset = 0;
-    setFollowing(true);
-    setMode('focus');
-    focusElapsed = 0;
-    completedFocusSessions = 0;
-    remainingSeconds = totalSeconds;
-    setClock();
-    status.textContent = 'Timer reset. The route is back at departure.';
-  });
-  skipButton.addEventListener('click', () => {
-    if (interval) remainingSeconds = Math.max(0, Math.ceil((endAt - Date.now()) / 1000));
-    stopTimer();
-    if (mode === 'focus') {
-      focusElapsed = Math.min(focusSeconds, focusElapsed + totalSeconds - remainingSeconds);
-      completedFocusSessions += 1;
-      setMode(completedFocusSessions % cycleLength === 0 ? 'longBreak' : 'shortBreak');
-    } else {
-      setMode('focus');
-      if (focusElapsed >= focusSeconds) focusElapsed = 0;
-    }
-    setClock();
-    status.textContent = mode === 'focus' ? 'Next focus block is ready.' : 'Break is ready. Start when you are ready.';
   });
   fullscreenButton.addEventListener('click', async () => {
     if (document.fullscreenElement) await document.exitFullscreen();

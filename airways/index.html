@@ -16,7 +16,7 @@
   <link rel="stylesheet" href="../language-switcher.css">
   <link rel="stylesheet" href="../site-navigation.css?v=14">
   <link rel="stylesheet" href="../site-ui-consistency.css?v=11">
-  <link rel="stylesheet" href="./airways.css?v=8">
+  <link rel="stylesheet" href="./airways.css?v=9">
   <style>
     html.has-site-sidebar body { padding-left:calc(var(--site-sidebar-width) + 1.5rem) !important; background-image:none !important; }
     .top-bar .brand-icon, .top-bar .brand-mark { display:inline-flex !important; width:42px !important; height:42px !important; flex:0 0 42px !important; border:0 !important; border-radius:0 !important; background:transparent !important; box-shadow:none !important; animation:none !important; }
@@ -189,7 +189,7 @@
                 <h2>Your previous flights</h2>
                 <p>Flights you left halfway show as ongoing, so you can pick up where you stopped.</p>
               </div>
-              <button type="button" class="glass-button" id="clear-flights" hidden>Clear history</button>
+              <button type="button" class="glass-button is-danger" id="clear-flights" hidden>Clear history</button>
             </div>
             <ul class="flight-list" id="flight-list" aria-live="polite"></ul>
           </div>
@@ -674,9 +674,9 @@
         main.append(route,meta,progress);
 
         const actions=el('div','flight-actions');
-        const go=el('a','glass-button',flight.status==='ongoing'?'Resume':'Fly again');
+        const go=el('a','glass-button is-success',flight.status==='ongoing'?'Resume':'Fly again');
         go.href=flightUrl(flight,flight.status==='ongoing');
-        const remove=el('button','glass-button is-icon');
+        const remove=el('button','glass-button is-icon is-danger');
         remove.type='button';
         remove.title='Remove flight';
         remove.setAttribute('aria-label',`Remove ${from.code} to ${to.code} flight`);

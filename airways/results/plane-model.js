@@ -148,12 +148,13 @@
         }
       });
 
-      // Anti-glare panel on the upper nose, just ahead of the cockpit canopy.
-      const shade = ctx.createLinearGradient(0, py(1.68), 0, py(1.8));
-      shade.addColorStop(0, 'rgba(23,32,42,.85)');
-      shade.addColorStop(1, 'rgba(23,32,42,0)');
-      ctx.fillStyle = shade;
-      ctx.fillRect(0, py(1.8), W, py(1.68) - py(1.8));
+      // Black crown mask trailing aft of the cockpit, tapering away like the A350's.
+      const crownFade = ctx.createLinearGradient(0, py(1.4), 0, py(0.9));
+      crownFade.addColorStop(0, 'rgba(17,21,26,.95)');
+      crownFade.addColorStop(0.7, 'rgba(17,21,26,.55)');
+      crownFade.addColorStop(1, 'rgba(17,21,26,0)');
+      ctx.fillStyle = crownFade;
+      [0, 0.925].forEach(u0 => ctx.fillRect(u0 * W, py(1.4), 0.075 * W, py(0.9) - py(1.4)));
 
       // Doors and service panels.
       ctx.strokeStyle = 'rgba(70,90,112,.55)';
@@ -181,41 +182,48 @@
     });
   }
 
-  // Cockpit canopy texture: tinted glass with a soft sky sheen and painted window frames.
+  // Cockpit canopy texture, A350-style: a matte black mask panel with six large rounded
+  // glass panes (three per side, front pair biggest) and a soft sky catch along their top.
   // u runs around the band (u = .5 is the aircraft centreline), v from aft sill to nose edge.
   function canopyTexture(THREE) {
-    return canvasTexture(THREE, 512, 256, (ctx, W, H) => {
-      const glass = ctx.createLinearGradient(0, 0, 0, H);
-      glass.addColorStop(0, '#0b1927');
-      glass.addColorStop(0.45, '#16344c');
-      glass.addColorStop(0.62, '#1d4562');
-      glass.addColorStop(1, '#0b1927');
-      ctx.fillStyle = glass;
+    return canvasTexture(THREE, 1024, 256, (ctx, W, H) => {
+      const mask = ctx.createLinearGradient(0, 0, 0, H);
+      mask.addColorStop(0, '#1c2127');
+      mask.addColorStop(0.5, '#12161b');
+      mask.addColorStop(1, '#1e242b');
+      ctx.fillStyle = mask;
       ctx.fillRect(0, 0, W, H);
 
-      const sheen = ctx.createLinearGradient(0, 0, W, H * 0.9);
-      sheen.addColorStop(0.18, 'rgba(255,255,255,0)');
-      sheen.addColorStop(0.42, 'rgba(186,220,250,.30)');
-      sheen.addColorStop(0.52, 'rgba(255,255,255,.14)');
-      sheen.addColorStop(0.62, 'rgba(255,255,255,0)');
-      ctx.fillStyle = sheen;
-      ctx.fillRect(0, 0, W, H);
-
-      // Frames: centre post, front/side pane dividers, band edges and the sills.
-      ctx.fillStyle = '#e3e9f0';
-      const post = (u, w) => ctx.fillRect((u - w / 2) * W, 0, w * W, H);
-      post(0.5, 0.018);
-      post(0.29, 0.012);
-      post(0.71, 0.012);
-      post(0.022, 0.022);
-      post(0.978, 0.022);
-      ctx.fillRect(0, 0, W, 0.055 * H);
-      ctx.fillRect(0, 0.945 * H, W, 0.055 * H);
-      // Faint inner frame shading so the posts read as raised.
-      ctx.fillStyle = 'rgba(20,40,60,.35)';
-      post(0.509, 0.004);
-      post(0.296, 0.003);
-      post(0.716, 0.003);
+      const rounded = (x, y, w, h, r) => {
+        ctx.beginPath();
+        ctx.moveTo(x + r, y);
+        ctx.arcTo(x + w, y, x + w, y + h, r);
+        ctx.arcTo(x + w, y + h, x, y + h, r);
+        ctx.arcTo(x, y + h, x, y, r);
+        ctx.arcTo(x, y, x + w, y, r);
+        ctx.closePath();
+      };
+      const pane = (u0, u1, v0, v1) => {
+        const x = u0 * W;
+        const y = v0 * H;
+        const w = (u1 - u0) * W;
+        const h = (v1 - v0) * H;
+        const g = ctx.createLinearGradient(0, y, 0, y + h);
+        g.addColorStop(0, '#41637f');
+        g.addColorStop(0.3, '#24405a');
+        g.addColorStop(1, '#0d1b28');
+        ctx.fillStyle = g;
+        rounded(x, y, w, h, Math.min(w, h) * 0.34);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(200,225,250,.26)';
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+      };
+      // [front pair, mid pair, small aft pair] mirrored around the nose centreline.
+      [[0.515, 0.715, 0.13, 0.87], [0.74, 0.885, 0.18, 0.82], [0.91, 0.985, 0.24, 0.74]].forEach(([a, b, c, d]) => {
+        pane(a, b, c, d);
+        pane(1 - b, 1 - a, c, d);
+      });
     });
   }
 
@@ -295,15 +303,14 @@
     const fuselageMaterial = physical({ map: fuselageTexture(THREE, profile), roughness: 0.34, metalness: 0.04, clearcoat: 0.6, clearcoatRoughness: 0.22 });
     root.add(new THREE.Mesh(new THREE.LatheGeometry(profile, 72), fuselageMaterial));
 
-    // Cockpit canopy: a glazed band wrapped over the upper nose, floating a hair above the
-    // fuselage surface. Much crisper than painting the windscreen onto the fuselage texture,
-    // which smeared near the nose because of the lathe's UV distortion.
+    // Cockpit canopy, A350-style: a matte black mask band wrapped over the upper nose with
+    // six large rounded panes, floating a hair above the fuselage surface so it reads crisply.
     {
       const band = profile.filter(point => point.y >= 1.4 && point.y <= 1.62);
       const canopyProfile = new THREE.SplineCurve(band.map(point => new THREE.Vector2(point.x + 0.012, point.y))).getPoints(48);
-      const arc = Math.PI * 220 / 180; // wrap 220 degrees around the top; the belly stays open
+      const arc = Math.PI * 250 / 180; // wrap 250 degrees around; the belly stays open
       const canopyGeometry = new THREE.LatheGeometry(canopyProfile, 64, -arc / 2, arc);
-      const canopyMaterial = physical({ map: canopyTexture(THREE), roughness: 0.07, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.06 });
+      const canopyMaterial = physical({ map: canopyTexture(THREE), roughness: 0.3, metalness: 0.05, clearcoat: 0.45, clearcoatRoughness: 0.25 });
       root.add(new THREE.Mesh(canopyGeometry, canopyMaterial));
     }
 

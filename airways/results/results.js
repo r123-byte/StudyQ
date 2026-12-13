@@ -416,7 +416,8 @@
         renderer = new THREE.WebGLRenderer({ canvas: mapInstance.getCanvas(), context: gl, antialias: true });
         renderer.autoClear = false;
         renderer.setPixelRatio(1);
-        new GLTFLoader().load('./models/A320.glb', gltf => {
+        const modelUrl = new URL('models/A320.glb', document.baseURI).href;
+        new GLTFLoader().load(modelUrl, gltf => {
           const root = gltf.scene;
           const bounds = new THREE.Box3().setFromObject(root);
           const size = bounds.getSize(new THREE.Vector3());
@@ -436,7 +437,12 @@
           shadowScene.add(shadow);
           modelReady = true;
           mapInstance.triggerRepaint();
-        }, undefined, error => console.error('[StudyQ Airways] A320 model failed to load:', error));
+        }, event => {
+          if (event.total) console.info(`[StudyQ Airways] A320 model ${Math.round(event.loaded / event.total * 100)}% loaded`);
+        }, error => {
+          console.error('[StudyQ Airways] A320 model failed to load:', modelUrl, error);
+          showMapProblem('The A320 model could not be loaded. Check the browser console for its file request error.');
+        });
       },
       render(gl, args) {
         if (!planeState || !modelReady) return;

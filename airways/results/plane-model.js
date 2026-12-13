@@ -148,28 +148,12 @@
         }
       });
 
-      // Cockpit windscreen, four panes either side of the nose centreline.
-      const pane = (u0, y0, u1, y1, u2, y2, u3, y3) => {
-        const grad = ctx.createLinearGradient(0, py(y3), 0, py(y0));
-        grad.addColorStop(0, '#0b1a2b');
-        grad.addColorStop(1, '#2f5a85');
-        ctx.fillStyle = grad;
-        ctx.beginPath();
-        [[u0, y0], [u1, y1], [u2, y2], [u3, y3]].forEach(([u, y], i) => {
-          if (i === 0) ctx.moveTo(u * W, py(y)); else ctx.lineTo(u * W, py(y));
-        });
-        ctx.closePath();
-        ctx.fill();
-        ctx.beginPath();
-        [[u0, y0], [u1, y1], [u2, y2], [u3, y3]].forEach(([u, y], i) => {
-          if (i === 0) ctx.moveTo((1 - u) * W, py(y)); else ctx.lineTo((1 - u) * W, py(y));
-        });
-        ctx.closePath();
-        ctx.fill();
-      };
-      pane(0.012, 1.46, 0.07, 1.5, 0.07, 1.6, 0.012, 1.58);
-      pane(0.078, 1.5, 0.125, 1.53, 0.125, 1.6, 0.078, 1.605);
-      pane(0.133, 1.53, 0.158, 1.54, 0.158, 1.58, 0.133, 1.59);
+      // Anti-glare panel on the upper nose, just ahead of the cockpit canopy.
+      const shade = ctx.createLinearGradient(0, py(1.68), 0, py(1.8));
+      shade.addColorStop(0, 'rgba(23,32,42,.85)');
+      shade.addColorStop(1, 'rgba(23,32,42,0)');
+      ctx.fillStyle = shade;
+      ctx.fillRect(0, py(1.8), W, py(1.68) - py(1.8));
 
       // Doors and service panels.
       ctx.strokeStyle = 'rgba(70,90,112,.55)';
@@ -194,6 +178,44 @@
       ctx.textAlign = 'center';
       ctx.fillText('StudyQ', 0, 0);
       ctx.restore();
+    });
+  }
+
+  // Cockpit canopy texture: tinted glass with a soft sky sheen and painted window frames.
+  // u runs around the band (u = .5 is the aircraft centreline), v from aft sill to nose edge.
+  function canopyTexture(THREE) {
+    return canvasTexture(THREE, 512, 256, (ctx, W, H) => {
+      const glass = ctx.createLinearGradient(0, 0, 0, H);
+      glass.addColorStop(0, '#0b1927');
+      glass.addColorStop(0.45, '#16344c');
+      glass.addColorStop(0.62, '#1d4562');
+      glass.addColorStop(1, '#0b1927');
+      ctx.fillStyle = glass;
+      ctx.fillRect(0, 0, W, H);
+
+      const sheen = ctx.createLinearGradient(0, 0, W, H * 0.9);
+      sheen.addColorStop(0.18, 'rgba(255,255,255,0)');
+      sheen.addColorStop(0.42, 'rgba(186,220,250,.30)');
+      sheen.addColorStop(0.52, 'rgba(255,255,255,.14)');
+      sheen.addColorStop(0.62, 'rgba(255,255,255,0)');
+      ctx.fillStyle = sheen;
+      ctx.fillRect(0, 0, W, H);
+
+      // Frames: centre post, front/side pane dividers, band edges and the sills.
+      ctx.fillStyle = '#e3e9f0';
+      const post = (u, w) => ctx.fillRect((u - w / 2) * W, 0, w * W, H);
+      post(0.5, 0.018);
+      post(0.29, 0.012);
+      post(0.71, 0.012);
+      post(0.022, 0.022);
+      post(0.978, 0.022);
+      ctx.fillRect(0, 0, W, 0.055 * H);
+      ctx.fillRect(0, 0.945 * H, W, 0.055 * H);
+      // Faint inner frame shading so the posts read as raised.
+      ctx.fillStyle = 'rgba(20,40,60,.35)';
+      post(0.509, 0.004);
+      post(0.296, 0.003);
+      post(0.716, 0.003);
     });
   }
 
@@ -272,6 +294,18 @@
     ].map(([r, y]) => new THREE.Vector2(r, y))).getPoints(150);
     const fuselageMaterial = physical({ map: fuselageTexture(THREE, profile), roughness: 0.34, metalness: 0.04, clearcoat: 0.6, clearcoatRoughness: 0.22 });
     root.add(new THREE.Mesh(new THREE.LatheGeometry(profile, 72), fuselageMaterial));
+
+    // Cockpit canopy: a glazed band wrapped over the upper nose, floating a hair above the
+    // fuselage surface. Much crisper than painting the windscreen onto the fuselage texture,
+    // which smeared near the nose because of the lathe's UV distortion.
+    {
+      const band = profile.filter(point => point.y >= 1.4 && point.y <= 1.62);
+      const canopyProfile = new THREE.SplineCurve(band.map(point => new THREE.Vector2(point.x + 0.012, point.y))).getPoints(48);
+      const arc = Math.PI * 220 / 180; // wrap 220 degrees around the top; the belly stays open
+      const canopyGeometry = new THREE.LatheGeometry(canopyProfile, 64, -arc / 2, arc);
+      const canopyMaterial = physical({ map: canopyTexture(THREE), roughness: 0.07, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.06 });
+      root.add(new THREE.Mesh(canopyGeometry, canopyMaterial));
+    }
 
     // Wing-body fairing.
     const fairing = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 20), physical({ color: '#eef2f6', roughness: 0.4, clearcoat: 0.4 }));

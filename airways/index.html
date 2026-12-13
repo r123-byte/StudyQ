@@ -30,7 +30,19 @@
     @font-face { font-family:'Sofia Pro'; src:url('../assets/fonts/sofia-pro/Sofia%20Pro%20Bold%20Az.otf') format('opentype'); font-style:normal; font-weight:700; font-display:swap; }
     @font-face { font-family:'Sofia Pro'; src:url('../assets/fonts/sofia-pro/Sofia%20Pro%20Black%20Az.otf') format('opentype'); font-style:normal; font-weight:900; font-display:swap; }
   </style>
-  
+  <style>
+    /* Custom focus time, in the same glass material as the rest of the form. */
+    .custom-duration { display: grid; gap: 8px; margin-top: 12px; padding: 14px 16px; border: 1px solid rgba(255,255,255,.96); border-radius: 1.2rem; background: linear-gradient(145deg, rgba(224,239,255,.55), rgba(238,247,255,.36)); box-shadow: inset 0 1px 2px rgba(255,255,255,.96), inset 0 -1px 1px rgba(164,205,250,.26), 0 10px 22px -16px rgba(32,92,160,.34), 0 0 0 1px rgba(61,139,218,.16); -webkit-backdrop-filter: blur(18px) saturate(185%); backdrop-filter: blur(18px) saturate(185%); }
+    .custom-duration[hidden] { display: none; }
+    .custom-duration-label { padding-left: .35rem; color: #6b8aa8; font-size: .7rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+    .custom-duration-fields { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+    .custom-duration-field { display: inline-flex; align-items: center; gap: 7px; }
+    .custom-duration-field input { width: 78px; min-height: 44px; padding: 0 10px; border: 1px solid rgba(255,255,255,.96); border-radius: .8rem; background: rgba(255,255,255,.9); box-shadow: inset 0 1px 2px rgba(255,255,255,.96), 0 0 0 1px rgba(61,139,218,.14); color: #0b1c2c; font: 600 1rem 'Sofia Pro',sans-serif; text-align: center; }
+    .custom-duration-field input:focus-visible { outline: 2px solid #1e5fa7; outline-offset: 2px; }
+    .custom-duration-field span { color: #4a6a86; font-size: .9rem; font-weight: 700; }
+    .custom-duration-hint { color: #64748b; font-size: .8rem; }
+  </style>
+
   <script src="../js/site-navigation.js?v=9" defer></script>
   <script src="../page-intro.js?v=8" defer></script>
   <script src="../js/language-picker.js" defer></script>
@@ -148,6 +160,16 @@
 
           </div>
 
+          <!-- Custom focus time, shown when "Custom time" is picked -->
+          <div class="custom-duration" id="custom-duration" hidden>
+            <label class="custom-duration-label" for="custom-minutes">Your own focus time</label>
+            <div class="custom-duration-fields">
+              <span class="custom-duration-field"><input id="custom-hours" type="number" min="0" max="24" step="1" inputmode="numeric" placeholder="1" aria-label="Custom hours"><span>h</span></span>
+              <span class="custom-duration-field"><input id="custom-minutes" type="number" min="0" max="59" step="1" inputmode="numeric" placeholder="30" aria-label="Custom minutes"><span>min</span></span>
+              <span class="custom-duration-hint">Pick anything between 5 minutes and 24 hours.</span>
+            </div>
+          </div>
+
           <!-- Row 3: Actions & Status -->
           <div class="form-bottom">
             <div class="actions">
@@ -182,15 +204,25 @@
   (()=>{
     const airports=window.StudyQAirways.airports;
     const values=window.StudyQAirways.options;
+    // "Custom time" opens a small hour/minute editor; it is stored as a plain number of minutes.
+    if(!values.duration.some(([value])=>value==='custom')){
+      const flexibleIndex=values.duration.findIndex(([value])=>value==='flexible');
+      values.duration.splice(flexibleIndex===-1?values.duration.length:flexibleIndex,0,['custom','Custom time']);
+    }
     const query=new URLSearchParams(location.search);
     const selectedAirport=key=>airports.some(airport=>airport.code===query.get(key))?query.get(key):null;
     const selectedOption=(key,fallback)=>values[key].some(([value])=>value===query.get(key))?query.get(key):fallback;
 
     const state={
       origin:selectedAirport('origin'), destination:selectedAirport('destination'),
-      duration:selectedOption('duration','60')
+      duration:selectedOption('duration','60'),
+      customMinutes:null
     };
     if(state.origin===state.destination) state.destination=null;
+    if(/^\d+$/.test(query.get('duration')||'')){
+      const minutes=Number(query.get('duration'));
+      if(minutes>=5&&minutes<=1440){ state.duration='custom'; state.customMinutes=minutes; }
+    }
 
     const widgets=[...document.querySelectorAll('.custom-select')];
     const closeTokens=new WeakMap();
@@ -220,6 +252,40 @@
       b.innerHTML=`<span>${label}${detail?`<small>${detail}</small>`:''}</span><span class="check" aria-hidden="true">✓</span>`;
       return b;
     }
+
+    // ── Custom focus time editor ─────────────────────────────────────────
+    const customBox=document.getElementById('custom-duration');
+    const customHours=document.getElementById('custom-hours');
+    const customMinutesInput=document.getElementById('custom-minutes');
+    const getCustomMinutes=()=>{
+      const hours=Math.max(0,Math.floor(Number(customHours.value)||0));
+      const minutes=Math.max(0,Math.floor(Number(customMinutesInput.value)||0));
+      return hours*60+minutes;
+    };
+    function updateCustomLabel(){
+      const total=getCustomMinutes();
+      state.customMinutes=total||null;
+      const widget=document.querySelector('[data-select="duration"]');
+      widget.querySelector('.selected-value').textContent=
+        total?`Custom · ${window.StudyQAirways.formatMinutes(total)}`:'Custom time';
+    }
+    function syncCustomDuration(focusEditor){
+      const custom=state.duration==='custom';
+      customBox.hidden=!custom;
+      if(!custom)return;
+      if(state.customMinutes&&!customHours.value&&!customMinutesInput.value){
+        customHours.value=String(Math.floor(state.customMinutes/60));
+        customMinutesInput.value=String(state.customMinutes%60);
+      }
+      updateCustomLabel();
+      if(focusEditor)focusElement(customHours);
+    }
+    [customHours,customMinutesInput].forEach(input=>{
+      input.addEventListener('input',()=>{
+        if(Number(input.value)<0)input.value='0';
+        updateCustomLabel();
+      });
+    });
 
     widgets.forEach(widget=>{
       const key=widget.dataset.select;
@@ -254,6 +320,7 @@
         menu.addEventListener('click',e=>{
           const b=e.target.closest('[role=option]');if(!b)return;
           choose(widget,b.dataset.value,b.querySelector('span').textContent.trim());
+          if(key==='duration')syncCustomDuration(true);
           close(widget);focusElement(trigger);
         });
       }
@@ -274,8 +341,14 @@
       choose(document.querySelector(`[data-select="${key}"]`),airport.code,airport.city,airport.code);
     });
     ['duration'].forEach(key=>{
+      const widget=document.querySelector(`[data-select="${key}"]`);
+      if(state[key]==='custom'){
+        choose(widget,'custom','Custom time');
+        syncCustomDuration(false);
+        return;
+      }
       const option=values[key].find(([value])=>value===state[key]);
-      if(option)choose(document.querySelector(`[data-select="${key}"]`),option[0],option[1]);
+      if(option)choose(widget,option[0],option[1]);
     });
 
     function positionMenu(widget){
@@ -406,6 +479,10 @@
         history.replaceState(null,'',location.pathname);
         state.origin=null;state.destination=null;
         state.duration='60';
+        state.customMinutes=null;
+        customBox.hidden=true;
+        customHours.value='';
+        customMinutesInput.value='';
 
         [['origin','From'],['destination','To']].forEach(([k,label])=>{
           const w=document.querySelector(`[data-select="${k}"]`);
@@ -444,10 +521,22 @@
       }
 
       status.dataset.state='info';
+      let durationParam=state.duration;
+      if(durationParam==='custom'){
+        const total=getCustomMinutes();
+        if(total<5||total>1440){
+          status.dataset.state='error';
+          status.textContent='Pick a custom focus time between 5 minutes and 24 hours.';
+          customBox.hidden=false;
+          focusElement(customMinutesInput);
+          return;
+        }
+        durationParam=String(total);
+      }
       const params=new URLSearchParams({
         origin:state.origin,
         destination:state.destination,
-        duration:state.duration
+        duration:durationParam
       });
       location.assign(`boarding/?${params}`);
     });
@@ -525,6 +614,7 @@
     const airportByCode=code=>data.airports.find(a=>a.code===code);
     const durationLabel=(flight)=>{
       if(flight.duration==='real')return `Real flight time · ${data.formatMinutes(Math.round((flight.total||3600)/60))}`;
+      if(/^\d+$/.test(flight.duration)&&!data.options.duration.some(([v])=>v===flight.duration))return `Custom · ${data.formatMinutes(Number(flight.duration))}`;
       return (data.options.duration.find(([v])=>v===flight.duration)||[,'1 hour'])[1];
     };
     const el=(tag,className,text)=>{const node=document.createElement(tag);if(className)node.className=className;if(text!==undefined)node.textContent=text;return node;};

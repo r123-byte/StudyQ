@@ -3,7 +3,11 @@
   const query = new URLSearchParams(location.search);
   const origin = data.airports.find(item => item.code === query.get('origin'));
   const destination = data.airports.find(item => item.code === query.get('destination'));
-  const duration = data.options.duration.find(([value]) => value === query.get('duration'));
+  // Duration is either a preset ("real", "60", ...) or a custom number of minutes from the booking screen.
+  const durationValue = query.get('duration');
+  const standardDuration = data.options.duration.find(([value]) => value === durationValue);
+  const customMinutes = !standardDuration && /^\d+$/.test(durationValue || '') ? Number(durationValue) : null;
+  const duration = standardDuration || (customMinutes !== null ? [durationValue, `Custom · ${data.formatMinutes(customMinutes)}`] : null);
   const $ = id => document.getElementById(id);
 
   const backParams = new URLSearchParams({ origin: query.get('origin') || '', destination: query.get('destination') || '', duration: query.get('duration') || '60' });
@@ -38,7 +42,7 @@
   $('pass-to-code').textContent = destination.code;
   $('pass-to-city').textContent = destination.city;
   $('pass-duration').textContent = data.formatMinutes(minutes);
-  $('pass-tag').textContent = duration[0] === 'real' ? 'Real flight time' : 'Focus class';
+  $('pass-tag').textContent = duration[0] === 'real' ? 'Real flight time' : customMinutes !== null ? 'Custom focus' : 'Focus class';
   $('pass-flight').textContent = flightNumber;
   $('pass-date').textContent = new Intl.DateTimeFormat(document.documentElement.lang || undefined, { weekday: 'short', day: 'numeric', month: 'short' }).format(now);
   $('pass-departs').textContent = time(now);

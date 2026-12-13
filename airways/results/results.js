@@ -17,7 +17,11 @@
   const query = new URLSearchParams(location.search);
   const origin = data.airports.find(item => item.code === query.get('origin'));
   const destination = data.airports.find(item => item.code === query.get('destination'));
-  const duration = data.options.duration.find(([value]) => value === query.get('duration'));
+  // Duration is either a preset ("real", "60", ...) or a custom number of minutes from the booking screen.
+  const durationValue = query.get('duration');
+  const standardDuration = data.options.duration.find(([value]) => value === durationValue);
+  const customMinutes = !standardDuration && /^\d+$/.test(durationValue || '') ? Number(durationValue) : null;
+  const duration = standardDuration || (customMinutes !== null ? [durationValue, `Custom · ${data.formatMinutes(customMinutes)}`] : null);
   const backLink = document.getElementById('back-to-search');
   const clock = document.getElementById('session-time');
   const status = document.getElementById('session-status');
@@ -496,6 +500,11 @@
   }
 
   // ── Camera, lines and animation loop ─────────────────────────────────
+  // Follow easing: one shared time constant for centre AND zoom (the old version used two,
+  // so the zoom chased the centre and the camera oscillated). After a short ease the camera
+  // locks rigidly onto the plane, so the motion is exactly as smooth as the plane's own path.
+  const FOLLOW_EASE = 1.1;    // seconds of gentle easing after the camera mode changes
+  const FOLLOW_TAU = 0.28;    // smoothing constant while easing
   function setFollowing(on) {
     following = on;
     lockTime = 0;
@@ -531,25 +540,30 @@
       lat = fitCam.center.lat;
       zoom = fitCam.zoom;
     } else {
-      lng = state.lng;
-      lat = state.lat;
       zoom = scheduledZoom(state) + userZoomOffset;
-      // The plane flies above the ground, so with the map tilted it looks shifted up the screen. Aim a little ahead to cancel that.
-      const metersPerPixel = 78271.51696402048 * Math.cos(rad(lat)) / Math.pow(2, map.getZoom());
+      // The plane flies above the ground, so with the map tilted it looks shifted up the screen.
+      // Aim a little ahead to cancel that. The shift is computed from the TARGET zoom, not the
+      // camera's current zoom, so the correction never chases the camera (that feedback loop is
+      // what made the follow jitter before).
+      const metersPerPixel = 78271.51696402048 * Math.cos(rad(state.lat)) / Math.pow(2, zoom);
       const unitMeters = Math.max(PLANE_REAL_SPAN_M, PLANE_PIXEL_SPAN * metersPerPixel) / PLANE_MODEL_SPAN;
       const height = (GROUND_OFFSET + state.alt * CRUISE_HEIGHT) * unitMeters;
       const shift = height * Math.tan(rad(Math.min(map.getPitch(), 70)));
       const bearing = rad(map.getBearing());
-      lat += deg(shift * Math.cos(bearing) / EARTH_M);
-      lng += deg(shift * Math.sin(bearing) / (EARTH_M * Math.cos(rad(lat))));
+      lat = state.lat + deg(shift * Math.cos(bearing) / EARTH_M);
+      lng = state.lng + deg(shift * Math.sin(bearing) / (EARTH_M * Math.cos(rad(state.lat))));
     }
     lng += 360 * Math.round((current.lng - lng) / 360); // stay in the world copy the camera is in
-    // Gentle at first so mode changes glide, then almost rigid so the plane never drifts off-centre.
-    const tau = lerp(0.7, 0.05, smoothstep(lockTime / 2));
-    const a = 1 - Math.exp(-dt / tau);
+    // Rigid once locked: the camera simply sits on the smoothly moving target every frame.
+    if (lockTime >= FOLLOW_EASE) {
+      map.jumpTo({ center: [lng, lat], zoom });
+      return;
+    }
+    // Gentle exponential ease (same constant for centre and zoom) so mode changes glide.
+    const a = 1 - Math.exp(-dt / FOLLOW_TAU);
     map.jumpTo({
       center: [lerp(current.lng, lng, a), lerp(current.lat, lat, a)],
-      zoom: lerp(map.getZoom(), zoom, 1 - Math.exp(-dt / Math.max(0.2, tau)))
+      zoom: lerp(map.getZoom(), zoom, a)
     });
   }
 
@@ -746,17 +760,31 @@
   }
 
   totalSeconds = data.sessionSeconds(duration[0], origin, destination);
+  const savedFlight = flights && query.get('flight') ? flights.get(query.get('flight')) : null;
+  const resumable = Boolean(savedFlight && savedFlight.status === 'ongoing' && savedFlight.origin === origin.code && savedFlight.destination === destination.code);
+  // Trust the saved total when it is available, so the resumed position always matches the
+  // progress shown on the previous-flights tab even if the estimate changed in the meantime.
+  if (resumable && savedFlight.total > 0) totalSeconds = savedFlight.total;
   focusSeconds = totalSeconds;
   focusMin = focusSeconds / 60;
   remainingSeconds = totalSeconds;
-  const savedFlight = flights && query.get('flight') ? flights.get(query.get('flight')) : null;
-  if (savedFlight && savedFlight.status === 'ongoing' && savedFlight.origin === origin.code && savedFlight.destination === destination.code) {
+  if (resumable) {
     flightId = savedFlight.id;
     remainingSeconds = Math.max(1, totalSeconds - Math.min(totalSeconds - 1, savedFlight.elapsed || 0));
     status.textContent = 'Welcome back. Your flight is paused where you left it.';
   }
   setClock();
   initMap();
+
+  // Keep the saved progress in sync even when the last timer tick never fires, e.g. when the
+  // tab is closed or backgrounded mid-flight.
+  const persistNow = () => {
+    if (!flightId) return;
+    if (interval) remainingSeconds = Math.max(0, Math.ceil((endAt - Date.now()) / 1000));
+    setClock();
+  };
+  window.addEventListener('pagehide', persistNow);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) persistNow(); });
 
   toggle.addEventListener('click', () => {
     if (interval) {

@@ -306,9 +306,9 @@
     };
   }
   // Exact progress, even between the timer's one-second ticks.
-  function liveFraction() {
+  function liveFraction(wallClock = Date.now()) {
     if (interval && mode === 'focus') {
-      const remaining = Math.max(0, (endAt - Date.now()) / 1000);
+      const remaining = Math.max(0, (endAt - wallClock) / 1000);
       return clamp((focusElapsed + totalSeconds - remaining) / focusSeconds, 0, 1);
     }
     return currentFraction;
@@ -768,11 +768,90 @@
     map.jumpTo({ ...options, center: [lerp(current.lng, lng, a), lerp(current.lat, lat, a)], zoom: lerp(map.getZoom(), zoom, a) });
   }
 
+  // The white "flown" line is split in two so that updating it never re-tiles a big line: the body (everything up to the
+  // last committed vertex) is replaced only every FLOWN_COMMIT vertices, while the short head, which ends exactly at the
+  // plane, updates several times a second and is only a few points long.
+  const FLOWN_COMMIT = 25;
+  let flownCommit = -1;
   function updateSources(state) {
     const { pts } = flightPath;
-    const flown = pts.slice(0, state.index + 1).map(p => [p.lng, p.lat]);
-    flown.push([state.lng, state.lat]);
-    map.getSource('route-flown').setData({ type: 'Feature', geometry: { type: 'LineString', coordinates: flown }, properties: {} });
+    const commit = Math.floor(state.index / FLOWN_COMMIT) * FLOWN_COMMIT;
+    const line = coordinates => ({ type: 'Feature', geometry: { type: 'LineString', coordinates }, properties: {} });
+    if (commit !== flownCommit) {
+      flownCommit = commit;
+      map.getSource('route-flown').setData(line(pts.slice(0, commit + 1).map(p => [p.lng, p.lat])));
+    }
+    const head = pts.slice(commit, state.index + 1).map(p => [p.lng, p.lat]);
+    head.push([state.lng, state.lat]);
+    map.getSource('route-head').setData(line(head));
+  }
+
+  // ── Tile prefetch ────────────────────────────────────────────────────
+  // A short flight covers a lot of ground quickly, and the zoom swings between runway and cruise level within seconds, so
+  // the tiles a few seconds ahead are requested early. They land in the browser's HTTP cache, so when MapLibre asks for
+  // the same URL a moment later it is served instantly instead of waiting on the network.
+  const tilesSeen = new Set();
+  let tileQueue = [];
+  let tilesInflight = 0;
+  const TILE_CONCURRENCY = 6;
+  const tileXY = (lng, lat, z) => {
+    const n = 2 ** z;
+    const x = Math.floor((lng + 180) / 360 * n);
+    const latR = rad(clamp(lat, -85.0511, 85.0511));
+    const y = Math.floor((1 - Math.log(Math.tan(latR) + 1 / Math.cos(latR)) / Math.PI) / 2 * n);
+    return [((x % n) + n) % n, clamp(y, 0, n - 1)];
+  };
+  function queueTilesAround(lng, lat, z, ring, priority) {
+    if (z < 0 || z > 20) return;
+    const n = 2 ** z;
+    const [cx, cy] = tileXY(lng, lat, z);
+    for (let dx = -ring; dx <= ring; dx += 1) {
+      for (let dy = -ring; dy <= ring; dy += 1) {
+        const y = cy + dy;
+        if (y < 0 || y >= n) continue;
+        const x = (((cx + dx) % n) + n) % n;
+        const key = `${z}/${x}/${y}`;
+        if (tilesSeen.has(key)) continue;
+        tilesSeen.add(key);
+        tileQueue.push({ url: SATELLITE_TILES.replace('{z}', z).replace('{x}', x).replace('{y}', y), priority: priority + (Math.abs(dx) + Math.abs(dy)) * 0.01 });
+      }
+    }
+    tileQueue.sort((a, b) => a.priority - b.priority);
+    if (tileQueue.length > 500) tileQueue.length = 500;
+    pumpTiles();
+  }
+  function pumpTiles() {
+    while (tilesInflight < TILE_CONCURRENCY && tileQueue.length) {
+      const { url } = tileQueue.shift();
+      tilesInflight += 1;
+      fetch(url, { mode: 'cors', credentials: 'omit' })
+        .then(response => response.arrayBuffer())
+        .catch(() => {})
+        .finally(() => { tilesInflight -= 1; pumpTiles(); });
+    }
+  }
+  let lastLookahead = -1e9;
+  function prefetchAhead(fraction, now) {
+    if (now - lastLookahead < 500) return;
+    lastLookahead = now;
+    const seconds = Math.max(1, focusSeconds);
+    for (const ahead of [0, 2, 4, 7, 11, 16, 24]) {
+      const f = clamp(fraction + ahead / seconds, 0, 1);
+      const st = stateAtDistance(distanceAt(f));
+      const z = Math.floor(scheduledZoom(st) + userZoomOffset);
+      queueTilesAround(st.lng, st.lat, z, 2, ahead);          // what the viewport will show
+      queueTilesAround(st.lng, st.lat, z - 1, 2, ahead + 0.3); // far field of a tilted view and zoom-out fallback
+      queueTilesAround(st.lng, st.lat, z - 2, 1, ahead + 0.6);
+    }
+  }
+  // Coarse tiles for the whole route, so there is always something to show under any gap.
+  function prefetchRoute() {
+    const { pts } = flightPath;
+    const step = Math.max(1, Math.floor(pts.length / 80));
+    for (let i = 0; i < pts.length; i += step) {
+      queueTilesAround(pts[i].lng, pts[i].lat, 5, 1, 50);
+      queueTilesAround(pts[i].lng, pts[i].lat, 7, 1, 60);
+    }
   }
 
   function frame(now) {
@@ -780,10 +859,13 @@
     if (!mapReady) return;
     const dt = Math.min(0.25, (now - lastFrame) / 1000 || 0.016);
     lastFrame = now;
-    const fraction = liveFraction();
+    // Use the frame's own (vsync-aligned) timestamp rather than Date.now(): callback timing wobbles by a few ms, which at
+    // runway zoom is a visible fraction of a pixel of judder between the plane and the ground.
+    const fraction = liveFraction(performance.timeOrigin + now);
     currentFraction = fraction;
     setProgressLabel(fraction);
     planeState = stateAtDistance(distanceAt(fraction));
+    prefetchAhead(fraction, now);
     followCamera(fraction, planeState, dt);
     if (desiredPitch !== null && !userGesture && !pointerHeld && cameraIsFree(fraction)) {
       map.easeTo({ pitch: desiredPitch, duration: 1100 });
@@ -823,6 +905,12 @@
         maxPitch: 60,
         minZoom: 1,
         renderWorldCopies: true,
+        // Fast flights change zoom and position quickly. By default MapLibre cancels every pending tile request while the
+        // zoom is changing, which leaves black holes during the climb and descent, so keep requests alive and cache more.
+        cancelPendingTileRequestsWhileZooming: false,
+        maxTileCacheSize: 600,
+        fadeDuration: 0,
+        refreshExpiredTiles: false,
         attributionControl: false,
         canvasContextAttributes: { antialias: true },
         style: {
@@ -834,11 +922,15 @@
               tileSize: 512,
               maxzoom: 20,
               attribution: '<a href="https://www.maptiler.com/copyright/" target="_blank" rel="noopener">© MapTiler</a> <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>'
-            }
+            },
+            // Same imagery, but only up to zoom 5: a handful of tiles that are always loaded and stretched underneath,
+            // so a tile that has not arrived yet shows blurry satellite instead of a black hole.
+            'satellite-base': { type: 'raster', tiles: [SATELLITE_TILES], tileSize: 512, minzoom: 0, maxzoom: 5 }
           },
           layers: [
             { id: 'background', type: 'background', paint: { 'background-color': '#04122a' } },
-            { id: 'satellite', type: 'raster', source: 'satellite', paint: { 'raster-fade-duration': 250 } }
+            { id: 'satellite-base', type: 'raster', source: 'satellite-base', paint: { 'raster-fade-duration': 0 } },
+            { id: 'satellite', type: 'raster', source: 'satellite', paint: { 'raster-fade-duration': 0 } }
           ]
         }
       });
@@ -891,10 +983,12 @@
       map.on('load', () => {
         map.addSource('route', { type: 'geojson', tolerance: 0, data: lineFeature(flightPath.pts.map(p => [p.lng, p.lat])) });
         map.addSource('route-flown', { type: 'geojson', tolerance: 0, data: lineFeature([[start.lng, start.lat]]) });
+        map.addSource('route-head', { type: 'geojson', tolerance: 0, data: lineFeature([[start.lng, start.lat]]) });
         const fadeWithZoom = max => ['interpolate', ['linear'], ['zoom'], 10, max, 12.5, 0];
         map.addLayer({ id: 'route-glow', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#62baff', 'line-width': 9, 'line-blur': 6, 'line-opacity': fadeWithZoom(0.4) } });
         map.addLayer({ id: 'route-line', type: 'line', source: 'route', layout: { 'line-join': 'round' }, paint: { 'line-color': '#9fe9ff', 'line-width': 2.5, 'line-opacity': fadeWithZoom(0.9), 'line-dasharray': [2, 2] } });
         map.addLayer({ id: 'route-flown', type: 'line', source: 'route-flown', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#ffffff', 'line-width': 4, 'line-opacity': fadeWithZoom(1) } });
+        map.addLayer({ id: 'route-head', type: 'line', source: 'route-head', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#ffffff', 'line-width': 4, 'line-opacity': fadeWithZoom(1) } });
         map.addLayer(createPlaneLayer(mapLibs));
 
         const pins = [
@@ -906,6 +1000,7 @@
         map.on('zoom', syncPins);
 
         mapReady = true;
+        prefetchRoute();
         fitRoute(false);
         syncPins();
         fallback.hidden = true;

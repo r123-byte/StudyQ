@@ -633,3 +633,38 @@ html.immersive-lock, html.immersive-lock body { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) {
   .immersive-hud .hud-glass, .immersive-hud .hud-fade, .immersive-hud .hud-progress-fill { transition: none; }
 }
+
+/* ── Immersive HUD: legibility pass ────────────────────────────────────
+   Over dark satellite imagery the page's very translucent glass turned muddy, so inside the immersive view the glass is
+   much more opaque (frosted white), with dark navy text and a lighter blur, which is also far cheaper to draw over a live map. */
+.immersive-hud .hud-glass,
+.immersive-hud .glass-button,
+.immersive-hud .search-button {
+  color: #0b2a55 !important; text-shadow: none !important;
+  -webkit-backdrop-filter: blur(12px) saturate(170%) !important; backdrop-filter: blur(12px) saturate(170%) !important;
+  transform: translateZ(0);
+}
+.immersive-hud .hud-glass,
+.immersive-hud .glass-button {
+  background: linear-gradient(118deg, rgba(255, 255, 255, .93), rgba(238, 247, 255, .86) 48%, rgba(210, 231, 255, .92)) !important;
+}
+.immersive-hud .search-button {
+  background: linear-gradient(118deg, rgba(206, 242, 255, .97), rgba(150, 202, 255, .93)) !important;
+  font-weight: 800;
+}
+.immersive-hud .glass-button, .immersive-hud .search-button { font-weight: 800; }
+.immersive-hud .hud-glass, .immersive-hud .glass-button, .immersive-hud .search-button {
+  box-shadow: inset 2px -2px 1px -1px #fff, inset -2px 2px 1px -1px #fff, inset 5px -5px 1px -5px rgba(255, 255, 255, .9), inset -5px 5px 1px -5px rgba(255, 255, 255, .9),
+              inset 0 0 1px rgba(20, 50, 90, .4), 0 10px 26px -8px rgba(2, 14, 40, .75), 0 0 0 1px rgba(8, 40, 90, .25) !important;
+}
+.immersive-hud .glass-button:hover, .immersive-hud .search-button:hover {
+  background-color: transparent !important;
+  box-shadow: inset 2px -2px 1px -1px #fff, inset -2px 2px 1px -1px #fff, inset 0 0 1px rgba(20, 50, 90, .4), 0 16px 30px -10px rgba(2, 14, 40, .8), 0 0 28px -6px rgba(110, 190, 255, .9) !important;
+}
+.immersive-hud .glass-button[aria-pressed="true"] {
+  background: linear-gradient(118deg, rgba(214, 238, 255, .98), rgba(150, 200, 255, .95)) !important;
+  box-shadow: inset 2px -2px 1px -1px #fff, inset -2px 2px 1px -1px #fff, inset 0 0 1px rgba(20, 50, 90, .4), 0 10px 26px -8px rgba(2, 14, 40, .75), 0 0 0 2px rgba(80, 170, 255, .9), 0 0 22px -2px rgba(80, 170, 255, .8) !important;
+}
+.immersive-hud .hud-cities { color: #284a73; font-weight: 700; }
+.immersive-hud .hud-pct, .immersive-hud .hud-mode { color: #1550a0; }
+.immersive-hud .hud-time { color: #08234a; }

@@ -141,7 +141,8 @@
     }
     if (vignette) vignette.classList.add('is-lit');
     stage.classList.add('is-printing');
-    setTimeout(() => stage.classList.add('is-printed'), 2050);
+    // is-printed ends the feed and starts the "you can tear me" hint animation.
+    setTimeout(() => stage.classList.add('is-printed', 'is-inviting'), 2050);
   };
   wrap.hidden = true; // stay out of sight until the print-out begins
   const whenLoaded = document.readyState === 'complete'
@@ -249,6 +250,7 @@
   const startCut = e => {
     if (torn) return;
     cutting = true;
+    stage.classList.remove('is-inviting'); // first interaction ends the hint loop
     tearTarget = pointerToProgress(e);
     kick();
   };
@@ -272,6 +274,7 @@
   tear.addEventListener('click', () => {
     // Keyboard/tap = tear it fully; a click right after a drag is just the release.
     ensureAudio();
+    stage.classList.remove('is-inviting');
     if (!torn && tearProgress <= 0.02) { tearTarget = 1; kick(); }
   });
 })();

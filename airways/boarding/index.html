@@ -14,7 +14,7 @@
   <link rel="stylesheet" href="../../language-switcher.css">
   <link rel="stylesheet" href="../../site-navigation.css?v=14">
   <link rel="stylesheet" href="../../site-ui-consistency.css?v=11">
-  <link rel="stylesheet" href="../airways.css?v=10">
+  <link rel="stylesheet" href="../airways.css?v=15">
   <style>
     html.has-site-sidebar body { padding-left:calc(var(--site-sidebar-width) + 1.5rem) !important; background-image:none !important; }
     .top-bar .brand-icon, .top-bar .brand-mark { display:inline-flex !important; width:42px !important; height:42px !important; flex:0 0 42px !important; border:0 !important; border-radius:0 !important; background:transparent !important; box-shadow:none !important; animation:none !important; }
@@ -32,7 +32,7 @@
   <script src="../../page-intro.js?v=8" defer></script>
   <script src="../../js/language-picker.js" defer></script>
   <script src="../airways-data.js" defer></script>
-  <script src="./boarding.js?v=1" defer></script>
+  <script src="./boarding.js?v=2" defer></script>
 </head>
 <body>
   <svg class="liquid-glass-filter" aria-hidden="true" focusable="false">
@@ -74,51 +74,64 @@
 
       <main class="hero results-hero">
         <section class="pass-section" aria-label="Boarding pass">
-          <header class="pass-heading">
-            <h1>Your boarding pass</h1>
-            <p>Check your flight details, then head to the gate.</p>
-          </header>
-          <div class="pass-wrap" id="pass-wrap" hidden>
-            <article class="boarding-pass">
-              <div class="pass-main">
-                <div class="pass-head">
-                  <span class="pass-brand">
-                    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5Z"></path></svg>
-                    StudyQ Airways
-                  </span>
-                  <span class="pass-tag" id="pass-tag">Focus class</span>
-                </div>
-                <div class="pass-route">
-                  <div class="pass-airport"><span class="pass-code" id="pass-from-code">---</span><span class="pass-city" id="pass-from-city"></span></div>
-                  <div class="pass-path">
-                    <div class="pass-line"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5Z"></path></svg></div>
-                    <span id="pass-duration">--</span>
+          <div class="pass-stage" id="pass-stage">
+            <div class="pass-glow" aria-hidden="true"></div>
+            <div class="pass-grain" aria-hidden="true"></div>
+            <div class="pass-vignette" aria-hidden="true"></div>
+            <header class="pass-heading">
+              <h1>Your boarding pass</h1>
+              <p>Check your flight details, then head to the gate.</p>
+            </header>
+            <div class="pass-machine" aria-hidden="true"><span class="pass-slot"></span></div>
+            <div class="pass-feed">
+              <div class="pass-wrap" id="pass-wrap" hidden>
+                <article class="boarding-pass" id="boarding-pass">
+                  <div class="pass-main" id="pass-main">
+                    <div class="pass-head">
+                      <span class="pass-brand">
+                        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5Z"></path></svg>
+                        StudyQ Airways
+                      </span>
+                      <span class="pass-tag" id="pass-tag">Focus class</span>
+                    </div>
+                    <div class="pass-route">
+                      <div class="pass-airport"><span class="pass-code" id="pass-from-code">---</span><span class="pass-city" id="pass-from-city"></span></div>
+                      <div class="pass-path">
+                        <div class="pass-line"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5Z"></path></svg></div>
+                        <span id="pass-duration">--</span>
+                      </div>
+                      <div class="pass-airport"><span class="pass-code" id="pass-to-code">---</span><span class="pass-city" id="pass-to-city"></span></div>
+                    </div>
+                    <dl class="pass-grid">
+                      <div><dt>Flight</dt><dd id="pass-flight">--</dd></div>
+                      <div><dt>Date</dt><dd id="pass-date">--</dd></div>
+                      <div><dt>Departs</dt><dd id="pass-departs">--</dd></div>
+                      <div><dt>Arrives</dt><dd id="pass-arrives">--</dd></div>
+                      <div><dt>Gate</dt><dd id="pass-gate">--</dd></div>
+                      <div><dt>Seat</dt><dd id="pass-seat">--</dd></div>
+                      <div><dt>Distance</dt><dd id="pass-distance">--</dd></div>
+                      <div><dt>Boarding</dt><dd id="pass-boarding">Now</dd></div>
+                    </dl>
                   </div>
-                  <div class="pass-airport"><span class="pass-code" id="pass-to-code">---</span><span class="pass-city" id="pass-to-city"></span></div>
-                </div>
-                <dl class="pass-grid">
-                  <div><dt>Flight</dt><dd id="pass-flight">--</dd></div>
-                  <div><dt>Date</dt><dd id="pass-date">--</dd></div>
-                  <div><dt>Departs</dt><dd id="pass-departs">--</dd></div>
-                  <div><dt>Arrives</dt><dd id="pass-arrives">--</dd></div>
-                  <div><dt>Gate</dt><dd id="pass-gate">--</dd></div>
-                  <div><dt>Seat</dt><dd id="pass-seat">--</dd></div>
-                  <div><dt>Distance</dt><dd id="pass-distance">--</dd></div>
-                  <div><dt>Boarding</dt><dd id="pass-boarding">Now</dd></div>
-                </dl>
+                  <div class="pass-perf" id="pass-perf" role="button" tabindex="0" aria-label="Tear off the barcode stub. Slide your cursor along the dotted line, or press Enter."><span class="perf-line"></span><span class="perf-spark" id="perf-spark"></span></div>
+                  <div class="pass-stub" id="pass-stub">
+                    <div class="pass-stub-top">
+                      <strong id="pass-stub-route">---  →  ---</strong>
+                      <span id="pass-stub-flight">--</span>
+                    </div>
+                    <div class="pass-barcode-wrap">
+                      <svg class="pass-barcode" id="pass-barcode" viewBox="0 0 200 64" preserveAspectRatio="none" role="img" aria-label="Boarding pass barcode"></svg>
+                      <span class="barcode-scan" aria-hidden="true"></span>
+                    </div>
+                    <a class="search-button pass-go is-success" id="pass-go" href="../results/">Go</a>
+                  </div>
+                </article>
               </div>
-              <div class="pass-stub">
-                <div class="pass-stub-top">
-                  <strong id="pass-stub-route">---  →  ---</strong>
-                  <span id="pass-stub-flight">--</span>
-                </div>
-                <svg class="pass-barcode" id="pass-barcode" viewBox="0 0 200 64" preserveAspectRatio="none" role="img" aria-label="Boarding pass barcode"></svg>
-                <a class="search-button pass-go is-success" id="pass-go" href="../results/">Go</a>
-              </div>
-            </article>
+            </div>
+            <p class="pass-hint" id="pass-hint" aria-live="polite"></p>
+            <p class="pass-error" id="pass-error" hidden>Choose a route first. Go back and pick two different airports.</p>
+            <div class="pass-actions"><a class="ghost-button" id="pass-back" href="../">Change flight</a></div>
           </div>
-          <p class="pass-error" id="pass-error" hidden>Choose a route first. Go back and pick two different airports.</p>
-          <div class="pass-actions"><a class="ghost-button" id="pass-back" href="../">Change flight</a></div>
         </section>
       </main>
     </div>

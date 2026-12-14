@@ -74,10 +74,11 @@
   const stage = document.getElementById('pass-stage');
   const wrap = document.getElementById('pass-wrap');
   const tear = document.getElementById('pass-tear');
-  const reattach = document.getElementById('pass-reattach');
   const vignette = document.querySelector('.stage-vignette');
   if (!pass || !stage || !wrap || !tear || wrap.hidden) return;
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // Light haptic ticks while cutting and a firmer buzz when the stub comes off (Android/Chrome; iOS Safari has no web vibration).
+  const buzz = pattern => { try { if (navigator.vibrate) navigator.vibrate(pattern); } catch (_) {} };
 
   // The page card uses backdrop-filter, which would trap a fixed child, so the
   // vignette is re-parented to <body> to dim the whole viewport.
@@ -97,6 +98,7 @@
   let raf = 0;
   let torn = false;
   let pressing = false;
+  let buzzLevel = 0;      // haptic ticks fire as the cut passes each quarter of the perforation
 
   const isVertical = () => {
     const r = tear.getBoundingClientRect();
@@ -132,14 +134,16 @@
     pass.style.setProperty('--tear', '1');
     pass.classList.add('is-torn');
     tear.disabled = true;
+    buzz([18, 60, 30]);
     spawnBits();
-    if (reattach) reattach.hidden = false;
   };
 
   const step = () => {
     tearProgress += (tearTarget - tearProgress) * 0.16;
     if (torn) tearProgress = 1;
     pass.style.setProperty('--tear', tearProgress.toFixed(4));
+    const level = Math.floor(tearProgress * 4);
+    if (level > buzzLevel) { buzzLevel = level; buzz(8); }
     if (!torn && tearProgress >= 0.92) { doTear(); return; }
     if (Math.abs(tearTarget - tearProgress) > 0.001) {
       raf = requestAnimationFrame(step);
@@ -172,15 +176,5 @@
   tear.addEventListener('click', () => {
     // Keyboard/tap = tear it fully; a click right after a drag is just the release.
     if (!torn && tearProgress <= 0.02) { tearTarget = 1; kick(); }
-  });
-
-  if (reattach) reattach.addEventListener('click', () => {
-    torn = false;
-    tearProgress = 0;
-    tearTarget = 0;
-    tear.disabled = false;
-    pass.classList.remove('is-torn');
-    pass.style.setProperty('--tear', '0');
-    reattach.hidden = true;
   });
 })();

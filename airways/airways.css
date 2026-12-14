@@ -487,7 +487,6 @@ body.mode-break .study-session-panel .session-info { border-top-color:rgba(150,2
 
 /* ---------- Boarding pass stage: printer feed, glow, tear-off ---------- */
 .pass-stage { position: relative; display: grid; justify-items: center; width: 100%; }
-.pass-stage > .pass-reattach { margin-top: 1.4rem; }
 .stage-vignette { position: fixed; inset: 0; z-index: 5; pointer-events: none; opacity: 0; transition: opacity 1.2s ease .15s; background: radial-gradient(120% 95% at 50% 44%, transparent 34%, rgba(5,22,46,.34) 66%, rgba(3,14,32,.58) 100%); }
 .stage-vignette.is-lit { opacity: 1; }
 
@@ -526,13 +525,13 @@ body.mode-break .study-session-panel .session-info { border-top-color:rgba(150,2
 .pass-tear::after { content: ""; position: absolute; top: calc(2px + (100% - 4px) * var(--tear, 0)); left: 50%; width: 10px; height: 10px; border-radius: 50%; transform: translate(-50%, -50%); background: #fff; box-shadow: 0 0 10px 2px rgba(255,206,110,.95); opacity: calc(var(--tear, 0) * 2); }
 
 /* The stub breaks apart: it springs loose and settles like torn paper. */
-.boarding-pass.is-torn .pass-stub { animation: stubTear .85s cubic-bezier(.3,1.35,.5,1) both; transform-origin: 0% 40%; clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%, 0 97%, 2.2% 99.2%, 4% 96.4%, 6.2% 98.8%, 8% 95.8%, 10.4% 98.4%, 12% 96%, 14.2% 98.6%, 16% 95.6%, 18.4% 98.2%, 20% 95.8%, 22.2% 98.6%, 24% 96%, 26.2% 98.8%, 28% 95.8%, 30.4% 98.2%, 32% 96%, 34.2% 98.6%, 36% 95.6%, 38.4% 98.4%, 40% 95.8%, 42.2% 98.8%, 44% 96.2%, 46.2% 98.6%, 48% 95.6%, 50.4% 98.2%, 52% 96%, 54.2% 98.6%, 56% 95.8%, 58.4% 98.4%, 60% 96%, 62.2% 98.8%, 64% 95.6%, 66.4% 98.2%, 68% 96%, 70.2% 98.6%, 72% 95.8%, 74.4% 98.4%, 76% 96.2%, 78.2% 98.8%, 80% 95.6%, 82.4% 98.2%, 84% 96%, 86.2% 98.6%, 88% 95.8%, 90.4% 98.4%, 92% 96%, 94.2% 98.8%, 96% 95.6%, 98.4% 98.2%, 100% 96%); }
+.boarding-pass.is-torn .pass-stub { animation: stubTear .85s cubic-bezier(.3,1.35,.5,1) both; transform-origin: 0% 40%; clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%, 1.8% 97.5%, 0 95%, 1.8% 92.5%, 0 90%, 1.8% 87.5%, 0 85%, 1.8% 82.5%, 0 80%, 1.8% 77.5%, 0 75%, 1.8% 72.5%, 0 70%, 1.8% 67.5%, 0 65%, 1.8% 62.5%, 0 60%, 1.8% 57.5%, 0 55%, 1.8% 52.5%, 0 50%, 1.8% 47.5%, 0 45%, 1.8% 42.5%, 0 40%, 1.8% 37.5%, 0 35%, 1.8% 32.5%, 0 30%, 1.8% 27.5%, 0 25%, 1.8% 22.5%, 0 20%, 1.8% 17.5%, 0 15%, 1.8% 12.5%, 0 10%, 1.8% 7.5%, 0 5%, 1.8% 2.5%); }
 @keyframes stubTear {
-  0% { transform: translate(0, 0) rotate(0deg); }
-  28% { transform: translate(3px, 5px) rotate(2.6deg); }
-  52% { transform: translate(6px, -2px) rotate(-1.6deg); }
-  74% { transform: translate(3px, 2px) rotate(1deg); }
-  100% { transform: translate(5px, 1px) rotate(1.5deg); }
+  0% { transform: translate(0, 0) rotate(0deg) scale(1); }
+  28% { transform: translate(3px, 5px) rotate(2.6deg) scale(.985); }
+  52% { transform: translate(6px, -2px) rotate(-1.6deg) scale(.985); }
+  74% { transform: translate(3px, 2px) rotate(1deg) scale(.985); }
+  100% { transform: translate(5px, 1px) rotate(1.5deg) scale(.985); }
 }
 .boarding-pass.is-torn .pass-main { animation: passRecoil .6s ease both; }
 @keyframes passRecoil { 0% { transform: translateX(0); } 35% { transform: translateX(-5px); } 100% { transform: translateX(0); } }
@@ -551,13 +550,13 @@ body.mode-break .study-session-panel .session-info { border-top-color:rgba(150,2
   .pass-tear { top: -14px; bottom: auto; left: 8px; right: 8px; width: auto; height: 28px; cursor: ns-resize; }
   .pass-tear::before { top: 50%; left: 2px; bottom: auto; width: calc((100% - 4px) * var(--tear, 0)); height: 2px; transform: translateY(-50%); background: linear-gradient(90deg, rgba(255,222,150,.25), #ffd98d); }
   .pass-tear::after { top: 50%; left: calc(2px + (100% - 4px) * var(--tear, 0)); transform: translate(-50%, -50%); }
-  .boarding-pass.is-torn .pass-stub { transform-origin: 50% 0%; }
+  .boarding-pass.is-torn .pass-stub { transform-origin: 50% 0%; clip-path: polygon(0 0, 2.5% 1.8%, 5% 0, 7.5% 1.8%, 10% 0, 12.5% 1.8%, 15% 0, 17.5% 1.8%, 20% 0, 22.5% 1.8%, 25% 0, 27.5% 1.8%, 30% 0, 32.5% 1.8%, 35% 0, 37.5% 1.8%, 40% 0, 42.5% 1.8%, 45% 0, 47.5% 1.8%, 50% 0, 52.5% 1.8%, 55% 0, 57.5% 1.8%, 60% 0, 62.5% 1.8%, 65% 0, 67.5% 1.8%, 70% 0, 72.5% 1.8%, 75% 0, 77.5% 1.8%, 80% 0, 82.5% 1.8%, 85% 0, 87.5% 1.8%, 90% 0, 92.5% 1.8%, 95% 0, 97.5% 1.8%, 100% 0, 100% 100%, 0 100%); }
   @keyframes stubTear {
-    0% { transform: translate(0, 0) rotate(0deg); }
-    28% { transform: translate(2px, 4px) rotate(-2.2deg); }
-    52% { transform: translate(-2px, -1px) rotate(1.4deg); }
-    74% { transform: translate(2px, 2px) rotate(-.8deg); }
-    100% { transform: translate(1px, 2px) rotate(-1.2deg); }
+    0% { transform: translate(0, 0) rotate(0deg) scale(1); }
+    28% { transform: translate(2px, 4px) rotate(-2.2deg) scale(.985); }
+    52% { transform: translate(-2px, -1px) rotate(1.4deg) scale(.985); }
+    74% { transform: translate(2px, 2px) rotate(-.8deg) scale(.985); }
+    100% { transform: translate(1px, 2px) rotate(-1.2deg) scale(.985); }
   }
 }
 

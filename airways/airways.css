@@ -500,15 +500,17 @@ body.mode-break .study-session-panel .session-info { border-top-color:rgba(150,2
 .is-printed .pass-printer { opacity: 0; transform: translateY(-10px); transition: opacity .6s ease .55s, transform .6s ease .55s; }
 @keyframes slotFeed { to { transform: translateX(120%); } }
 
-/* The pass feeds out of the slot, top first. Kept under both state classes so
-   swapping is-printing for is-printed does not restart the animation. */
-.is-printing .pass-wrap, .is-printed .pass-wrap { animation: passPrint 2s cubic-bezier(.32,.72,.34,1) both; }
+/* The pass feeds out of the slot, top first, curving toward the viewer like real
+   paper coming off a roll (perspective tilt hinged at the slot). Kept under both
+   state classes so swapping is-printing for is-printed does not restart it. */
+.is-printing .pass-wrap, .is-printed .pass-wrap { animation: passPrint 2s cubic-bezier(.32,.72,.34,1) both; transform-origin: 50% 0%; }
 @keyframes passPrint {
-  0% { clip-path: inset(0 0 100% 0); transform: translateY(-14px); }
-  62% { clip-path: inset(0 0 0 0); }
-  74% { transform: translateY(2px); }
-  88% { transform: translateY(-1px); }
-  100% { clip-path: inset(0 0 0 0); transform: translateY(0); }
+  0% { clip-path: inset(0 0 100% 0); transform: translateY(-14px) perspective(1400px) rotateX(16deg); }
+  34% { transform: translateY(-6px) perspective(1400px) rotateX(10deg); }
+  62% { clip-path: inset(0 0 0 0); transform: translateY(-2px) perspective(1400px) rotateX(5deg); }
+  76% { transform: translateY(2px) perspective(1400px) rotateX(2.2deg); }
+  89% { transform: translateY(-1px) perspective(1400px) rotateX(-.6deg); }
+  100% { clip-path: inset(0 0 0 0); transform: translateY(0) perspective(1400px) rotateX(0deg); }
 }
 
 /* Soft glow that blooms behind the freshly printed pass, then breathes. */

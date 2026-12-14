@@ -79,18 +79,78 @@
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   // Light haptic ticks while cutting and a firmer buzz when the stub comes off (Android/Chrome; iOS Safari has no web vibration).
   const buzz = pattern => { try { if (navigator.vibrate) navigator.vibrate(pattern); } catch (_) {} };
+  // Trackpads with a Taptic Engine (MacBooks) cannot be driven from the web, so the desktop
+  // counterpart is a tiny synthesized click at the same moments. Built on first pointer input
+  // so autoplay policies allow it; stays silent where the context is suspended.
+  let audio = null;
+  const ensureAudio = () => {
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return null;
+      if (!audio) audio = new Ctx();
+      if (audio.state === 'suspended') audio.resume();
+      return audio;
+    } catch (_) { return null; }
+  };
+  const tick = () => {
+    const ctx = ensureAudio();
+    if (!ctx || ctx.state !== 'running') return;
+    try {
+      const osc = ctx.createOscillator();
+      const amp = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.value = 2350;
+      amp.gain.setValueAtTime(0.045, ctx.currentTime);
+      amp.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.014);
+      osc.connect(amp).connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.02);
+    } catch (_) {}
+  };
+  const rip = () => {
+    const ctx = ensureAudio();
+    if (!ctx || ctx.state !== 'running') return;
+    try {
+      const seconds = 0.12;
+      const buffer = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * seconds), ctx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / data.length, 2.2);
+      const noise = ctx.createBufferSource();
+      const filter = ctx.createBiquadFilter();
+      const amp = ctx.createGain();
+      noise.buffer = buffer;
+      filter.type = 'bandpass';
+      filter.frequency.value = 2100;
+      filter.Q.value = 0.8;
+      amp.gain.value = 0.16;
+      noise.connect(filter).connect(amp).connect(ctx.destination);
+      noise.start();
+    } catch (_) {}
+  };
 
   // The page card uses backdrop-filter, which would trap a fixed child, so the
   // vignette is re-parented to <body> to dim the whole viewport.
   if (vignette) document.body.appendChild(vignette);
 
-  if (reduced) {
-    stage.classList.add('is-printed');
-  } else {
+  // --- printing starts only once the page (and its fonts) have fully loaded ---
+  const startPrint = () => {
+    wrap.hidden = false;
+    if (reduced) {
+      stage.classList.add('is-printed');
+      return;
+    }
     if (vignette) vignette.classList.add('is-lit');
     stage.classList.add('is-printing');
     setTimeout(() => stage.classList.add('is-printed'), 2050);
-  }
+  };
+  wrap.hidden = true; // stay out of sight until the print-out begins
+  const whenLoaded = document.readyState === 'complete'
+    ? Promise.resolve()
+    : new Promise(resolve => window.addEventListener('load', resolve, { once: true }));
+  const fontsReady = document.fonts && document.fonts.ready ? document.fonts.ready.catch(() => {}) : Promise.resolve();
+  // Safety cap: never hold the pass hostage to a stalled resource.
+  const maxWait = new Promise(resolve => setTimeout(resolve, 4000));
+  Promise.race([Promise.all([whenLoaded, fontsReady]), maxWait]).then(startPrint);
 
   // --- tear interaction: a --tear custom property (0..1) drives the cut ------
   let tearProgress = 0;   // eased, rendered value
@@ -135,6 +195,7 @@
     pass.classList.add('is-torn');
     tear.disabled = true;
     buzz([18, 60, 30]);
+    rip();
     spawnBits();
   };
 
@@ -143,7 +204,7 @@
     if (torn) tearProgress = 1;
     pass.style.setProperty('--tear', tearProgress.toFixed(4));
     const level = Math.floor(tearProgress * 4);
-    if (level > buzzLevel) { buzzLevel = level; buzz(8); }
+    if (level > buzzLevel) { buzzLevel = level; buzz(8); tick(); }
     if (!torn && tearProgress >= 0.92) { doTear(); return; }
     if (Math.abs(tearTarget - tearProgress) > 0.001) {
       raf = requestAnimationFrame(step);
@@ -163,6 +224,7 @@
 
   tear.addEventListener('pointerdown', e => {
     pressing = true;
+    ensureAudio(); // created inside a user gesture so the browser allows sound later
     tearTarget = pointToProgress(e);
     kick();
   });
@@ -175,6 +237,7 @@
   window.addEventListener('pointerup', () => { pressing = false; });
   tear.addEventListener('click', () => {
     // Keyboard/tap = tear it fully; a click right after a drag is just the release.
+    ensureAudio();
     if (!torn && tearProgress <= 0.02) { tearTarget = 1; kick(); }
   });
 })();

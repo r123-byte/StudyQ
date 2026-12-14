@@ -485,6 +485,93 @@ body.mode-break .study-session-panel .session-info { border-top-color:rgba(150,2
 }
 
 
+/* ---------- Boarding pass stage: printer feed, glow, tear-off ---------- */
+.pass-stage { position: relative; display: grid; justify-items: center; width: 100%; }
+.pass-stage > .pass-reattach { margin-top: 1.4rem; }
+.stage-vignette { position: fixed; inset: 0; z-index: 5; pointer-events: none; opacity: 0; transition: opacity 1.2s ease .15s; background: radial-gradient(120% 95% at 50% 44%, transparent 34%, rgba(5,22,46,.34) 66%, rgba(3,14,32,.58) 100%); }
+.stage-vignette.is-lit { opacity: 1; }
+
+/* The printer the pass feeds out of. */
+.pass-printer { position: relative; z-index: 2; width: min(100%, 860px); display: grid; justify-items: center; padding-bottom: .9rem; opacity: 0; transform: translateY(-10px); transition: opacity .5s ease, transform .5s ease; pointer-events: none; }
+.printer-slot { position: relative; width: min(430px, 72%); height: 13px; border-radius: 10px; overflow: hidden; background: linear-gradient(180deg, #0b2846, #123a66 55%, #0b2846); box-shadow: inset 0 2px 5px rgba(0,10,25,.75), 0 1px 0 rgba(255,255,255,.35), 0 6px 16px -6px rgba(9,43,86,.5); }
+.printer-slot::before { content: ""; position: absolute; inset: 0; transform: translateX(-120%); background: linear-gradient(100deg, transparent 30%, rgba(150,205,255,.5) 48%, rgba(255,255,255,.85) 52%, rgba(150,205,255,.5) 56%, transparent 74%); }
+.printer-slot::after { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 45%; background: linear-gradient(180deg, rgba(0,8,20,.55), transparent); }
+.is-printing .pass-printer { opacity: 1; transform: none; }
+.is-printing .printer-slot::before { animation: slotFeed 1s linear infinite; }
+.is-printed .pass-printer { opacity: 0; transform: translateY(-10px); transition: opacity .6s ease .55s, transform .6s ease .55s; }
+@keyframes slotFeed { to { transform: translateX(120%); } }
+
+/* The pass feeds out of the slot, top first. Kept under both state classes so
+   swapping is-printing for is-printed does not restart the animation. */
+.is-printing .pass-wrap, .is-printed .pass-wrap { animation: passPrint 2s cubic-bezier(.32,.72,.34,1) both; }
+@keyframes passPrint {
+  0% { clip-path: inset(0 0 100% 0); transform: translateY(-14px); }
+  62% { clip-path: inset(0 0 0 0); }
+  74% { transform: translateY(2px); }
+  88% { transform: translateY(-1px); }
+  100% { clip-path: inset(0 0 0 0); transform: translateY(0); }
+}
+
+/* Soft glow that blooms behind the freshly printed pass, then breathes. */
+.pass-wrap::before { content: ""; position: absolute; inset: -30px -26px; z-index: -1; border-radius: 3rem; background: radial-gradient(60% 55% at 50% 45%, rgba(126,190,255,.55), rgba(126,190,255,.18) 55%, transparent 78%); filter: blur(18px); opacity: 0; transition: opacity 1s ease .7s; }
+.is-printing .pass-wrap::before, .is-printed .pass-wrap::before { opacity: 1; }
+.is-printed .pass-wrap::before { animation: passGlow 5s ease-in-out 2.2s infinite; }
+@keyframes passGlow { 0%, 100% { opacity: .78; } 50% { opacity: 1; } }
+
+/* The perforation strip: slide along it to cut. --tear (0..1) is set on .boarding-pass. */
+.pass-stub { position: relative; }
+.pass-tear { position: absolute; z-index: 3; top: 8px; bottom: 8px; left: -14px; width: 28px; padding: 0; border: 0; background: transparent; cursor: ew-resize; touch-action: none; -webkit-tap-highlight-color: transparent; }
+.pass-tear:focus-visible { outline: 2px solid rgba(30,95,167,.65); outline-offset: 2px; border-radius: 8px; }
+.pass-tear::before { content: ""; position: absolute; top: 2px; left: 50%; width: 2px; height: calc((100% - 4px) * var(--tear, 0)); transform: translateX(-50%); background: linear-gradient(180deg, rgba(255,222,150,.25), #ffd98d); box-shadow: 0 0 8px rgba(255,196,88,.85); opacity: calc(var(--tear, 0) * 2); }
+.pass-tear::after { content: ""; position: absolute; top: calc(2px + (100% - 4px) * var(--tear, 0)); left: 50%; width: 10px; height: 10px; border-radius: 50%; transform: translate(-50%, -50%); background: #fff; box-shadow: 0 0 10px 2px rgba(255,206,110,.95); opacity: calc(var(--tear, 0) * 2); }
+
+/* The stub breaks apart: it springs loose and settles like torn paper. */
+.boarding-pass.is-torn .pass-stub { animation: stubTear .85s cubic-bezier(.3,1.35,.5,1) both; transform-origin: 0% 40%; clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%, 0 97%, 2.2% 99.2%, 4% 96.4%, 6.2% 98.8%, 8% 95.8%, 10.4% 98.4%, 12% 96%, 14.2% 98.6%, 16% 95.6%, 18.4% 98.2%, 20% 95.8%, 22.2% 98.6%, 24% 96%, 26.2% 98.8%, 28% 95.8%, 30.4% 98.2%, 32% 96%, 34.2% 98.6%, 36% 95.6%, 38.4% 98.4%, 40% 95.8%, 42.2% 98.8%, 44% 96.2%, 46.2% 98.6%, 48% 95.6%, 50.4% 98.2%, 52% 96%, 54.2% 98.6%, 56% 95.8%, 58.4% 98.4%, 60% 96%, 62.2% 98.8%, 64% 95.6%, 66.4% 98.2%, 68% 96%, 70.2% 98.6%, 72% 95.8%, 74.4% 98.4%, 76% 96.2%, 78.2% 98.8%, 80% 95.6%, 82.4% 98.2%, 84% 96%, 86.2% 98.6%, 88% 95.8%, 90.4% 98.4%, 92% 96%, 94.2% 98.8%, 96% 95.6%, 98.4% 98.2%, 100% 96%); }
+@keyframes stubTear {
+  0% { transform: translate(0, 0) rotate(0deg); }
+  28% { transform: translate(3px, 5px) rotate(2.6deg); }
+  52% { transform: translate(6px, -2px) rotate(-1.6deg); }
+  74% { transform: translate(3px, 2px) rotate(1deg); }
+  100% { transform: translate(5px, 1px) rotate(1.5deg); }
+}
+.boarding-pass.is-torn .pass-main { animation: passRecoil .6s ease both; }
+@keyframes passRecoil { 0% { transform: translateX(0); } 35% { transform: translateX(-5px); } 100% { transform: translateX(0); } }
+.boarding-pass.is-torn .pass-tear { opacity: 0; pointer-events: none; transition: opacity .3s ease; }
+
+/* Paper bits that flutter off the cut. */
+.tear-bit { position: fixed; z-index: 6; width: 9px; height: 7px; border-radius: 1px; pointer-events: none; background: linear-gradient(160deg, #f4f9ff, #cfe3f8); box-shadow: 0 1px 2px rgba(20,50,90,.25); animation: tearBit 1s ease-in both; }
+@keyframes tearBit {
+  0% { opacity: 0; transform: translate(0, 0) rotate(0deg) scale(.6); }
+  12% { opacity: 1; }
+  100% { opacity: 0; transform: translate(var(--bx, 40px), var(--by, 80px)) rotate(var(--br, 180deg)) scale(1); }
+}
+
+@media (max-width: 760px) {
+  /* Horizontal perforation above the stub on small screens. */
+  .pass-tear { top: -14px; bottom: auto; left: 8px; right: 8px; width: auto; height: 28px; cursor: ns-resize; }
+  .pass-tear::before { top: 50%; left: 2px; bottom: auto; width: calc((100% - 4px) * var(--tear, 0)); height: 2px; transform: translateY(-50%); background: linear-gradient(90deg, rgba(255,222,150,.25), #ffd98d); }
+  .pass-tear::after { top: 50%; left: calc(2px + (100% - 4px) * var(--tear, 0)); transform: translate(-50%, -50%); }
+  .boarding-pass.is-torn .pass-stub { transform-origin: 50% 0%; }
+  @keyframes stubTear {
+    0% { transform: translate(0, 0) rotate(0deg); }
+    28% { transform: translate(2px, 4px) rotate(-2.2deg); }
+    52% { transform: translate(-2px, -1px) rotate(1.4deg); }
+    74% { transform: translate(2px, 2px) rotate(-.8deg); }
+    100% { transform: translate(1px, 2px) rotate(-1.2deg); }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stage-vignette, .pass-printer, .tear-bit { display: none; }
+  .is-printing .pass-wrap, .is-printed .pass-wrap { animation: none; clip-path: none; }
+  .pass-wrap { animation: none; }
+  .pass-wrap::before { transition: none; opacity: .9; }
+  .is-printed .pass-wrap::before { animation: none; }
+  .boarding-pass.is-torn .pass-stub, .boarding-pass.is-torn .pass-main { animation: none; }
+  .boarding-pass.is-torn .pass-stub { transform: rotate(1.4deg) translateY(2px); }
+  .pass-tear::before, .pass-tear::after { transition: none; }
+}
+
 /* Map header buttons */
 .globe-actions { display: flex; flex-wrap: wrap; gap: .6rem; justify-content: flex-end; }
 .glass-button[aria-pressed="true"] { color: #124b86 !important; background: linear-gradient(118deg, rgba(150,225,255,.5), rgba(220,245,255,.28) 45%, rgba(110,175,255,.55)) !important; }

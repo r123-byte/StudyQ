@@ -373,7 +373,8 @@
   }
   function startFlightRecord() {
     if (!flights || flightId) return;
-    flightId = flights.create({ origin: origin.code, destination: destination.code, duration: duration[0], total: focusSeconds });
+    // flights.create() returns the whole record object; resume needs its id string.
+    flightId = flights.create({ origin: origin.code, destination: destination.code, duration: duration[0], total: focusSeconds }).id;
     window.history.replaceState(null, '', `?${flightParams(true)}`);
   }
   function setClock() {

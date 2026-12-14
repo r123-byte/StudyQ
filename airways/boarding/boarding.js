@@ -152,24 +152,45 @@
   const maxWait = new Promise(resolve => setTimeout(resolve, 4000));
   Promise.race([Promise.all([whenLoaded, fontsReady]), maxWait]).then(startPrint);
 
-  // --- tear interaction: a --tear custom property (0..1) drives the cut ------
+  // --- tear interaction -------------------------------------------------------
+  // The cut follows the cursor's position ALONG the perforation. Once you grab the
+  // strip the pointer is captured, so you can drag anywhere over the pass (or the
+  // page) and the cut keeps tracking you; sideways drift is ignored by design.
+  // A light 0.35 ease keeps it tight without jitter, instead of the laggy 0.16.
   let tearProgress = 0;   // eased, rendered value
-  let tearTarget = 0;     // pointer position
+  let tearTarget = 0;     // pointer position along the perforation
   let raf = 0;
   let torn = false;
   let pressing = false;
-  let buzzLevel = 0;      // haptic ticks fire as the cut passes each quarter of the perforation
+  let cutting = false;    // mouse is over (or dragging) the strip
+  let buzzLevel = 0;      // haptic ticks fire as the cut passes each quarter
 
-  const isVertical = () => {
+  const clamp01 = value => Math.min(1, Math.max(0, value));
+
+  const pointerToProgress = e => {
     const r = tear.getBoundingClientRect();
-    return r.height >= r.width;
+    const along = r.height >= r.width
+      ? (e.clientY - r.top) / r.height
+      : (e.clientX - r.left) / r.width;
+    return clamp01(along);
   };
+
+  const step = () => {
+    tearProgress += (tearTarget - tearProgress) * 0.35;
+    if (Math.abs(tearTarget - tearProgress) < 0.002) tearProgress = tearTarget;
+    pass.style.setProperty('--tear', tearProgress.toFixed(4));
+    const level = Math.floor(tearProgress * 4);
+    if (level > buzzLevel) { buzzLevel = level; buzz(8); tick(); }
+    if (!torn && tearProgress >= 0.9) { doTear(); return; }
+    raf = tearProgress !== tearTarget ? requestAnimationFrame(step) : 0;
+  };
+  const kick = () => { if (!raf && !torn) raf = requestAnimationFrame(step); };
 
   const spawnBits = () => {
     if (reduced) return;
     const r = tear.getBoundingClientRect();
     const vertical = r.height >= r.width;
-    for (let i = 0; i < 10; i++) {
+    for (let i = 0; i < 12; i++) {
       const bit = document.createElement('span');
       bit.className = 'tear-bit';
       const along = 0.1 + Math.random() * 0.8;
@@ -185,6 +206,33 @@
     }
   };
 
+  // Full detachment: the pass is clipped to its main part along a zigzag edge
+  // (--cut-x / --cut-y, set here in px), and the stub leaves as a fixed-position
+  // copy that drops onto the desk below the pass and rests there, so the Go
+  // button on it keeps working.
+  const detachStub = () => {
+    const stub = pass.querySelector('.pass-stub');
+    if (!stub) return;
+    const pr = pass.getBoundingClientRect();
+    const r = stub.getBoundingClientRect();
+    pass.style.setProperty('--cut-x', `${(r.left - pr.left).toFixed(1)}px`);
+    pass.style.setProperty('--cut-y', `${(r.top - pr.top).toFixed(1)}px`);
+    const ghost = document.createElement('div');
+    ghost.className = 'stub-ghost';
+    ghost.style.left = `${r.left.toFixed(1)}px`;
+    ghost.style.top = `${r.top.toFixed(1)}px`;
+    ghost.style.width = `${r.width.toFixed(1)}px`;
+    ghost.style.height = `${r.height.toFixed(1)}px`;
+    const clone = stub.cloneNode(true);
+    clone.querySelectorAll('[id]').forEach(node => node.removeAttribute('id'));
+    ghost.appendChild(clone);
+    document.body.appendChild(ghost);
+    stub.style.visibility = 'hidden';
+    tear.style.visibility = 'hidden';
+    pass.classList.add('is-torn');
+    if (!reduced) requestAnimationFrame(() => ghost.classList.add('is-falling'));
+  };
+
   const doTear = () => {
     if (torn) return;
     torn = true;
@@ -192,49 +240,35 @@
     raf = 0;
     tearProgress = 1;
     pass.style.setProperty('--tear', '1');
-    pass.classList.add('is-torn');
-    tear.disabled = true;
     buzz([18, 60, 30]);
     rip();
     spawnBits();
+    detachStub();
   };
 
-  const step = () => {
-    tearProgress += (tearTarget - tearProgress) * 0.16;
-    if (torn) tearProgress = 1;
-    pass.style.setProperty('--tear', tearProgress.toFixed(4));
-    const level = Math.floor(tearProgress * 4);
-    if (level > buzzLevel) { buzzLevel = level; buzz(8); tick(); }
-    if (!torn && tearProgress >= 0.92) { doTear(); return; }
-    if (Math.abs(tearTarget - tearProgress) > 0.001) {
-      raf = requestAnimationFrame(step);
-    } else {
-      tearProgress = tearTarget;
-      pass.style.setProperty('--tear', tearProgress.toFixed(4));
-      raf = 0;
-    }
-  };
-  const kick = () => { if (!raf && !torn) raf = requestAnimationFrame(step); };
-
-  const pointToProgress = e => {
-    const r = tear.getBoundingClientRect();
-    const raw = isVertical() ? (e.clientY - r.top) / r.height : (e.clientX - r.left) / r.width;
-    return Math.min(1, Math.max(0, raw));
+  const startCut = e => {
+    if (torn) return;
+    cutting = true;
+    tearTarget = pointerToProgress(e);
+    kick();
   };
 
+  tear.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') startCut(e); });
   tear.addEventListener('pointerdown', e => {
     pressing = true;
-    ensureAudio(); // created inside a user gesture so the browser allows sound later
-    tearTarget = pointToProgress(e);
-    kick();
+    ensureAudio();
+    try { tear.setPointerCapture(e.pointerId); } catch (_) {}
+    startCut(e);
   });
   tear.addEventListener('pointermove', e => {
-    // Mouse cuts on hover alone; touch needs a press-drag so scrolling still works.
-    if (e.pointerType !== 'mouse' && !pressing) return;
-    tearTarget = pointToProgress(e);
+    if (torn || (!pressing && !cutting)) return;
+    tearTarget = pointerToProgress(e);
     kick();
   });
-  window.addEventListener('pointerup', () => { pressing = false; });
+  tear.addEventListener('pointerleave', () => { if (!pressing) cutting = false; });
+  const release = () => { pressing = false; };
+  window.addEventListener('pointerup', release);
+  window.addEventListener('pointercancel', release);
   tear.addEventListener('click', () => {
     // Keyboard/tap = tear it fully; a click right after a drag is just the release.
     ensureAudio();

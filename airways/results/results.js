@@ -73,6 +73,7 @@
   let cameraTouched = false;  // the user has moved the camera themselves
   let desiredPitch = null;    // pitch the camera should ease to (immersive mode), or null
   let onProgress = () => {};  // immersive HUD hook
+  let toggleImmersive = () => {}; // opens / closes the immersive fullscreen flight (set by setupImmersive)
 
   function formatTime(seconds) {
     const hours = Math.floor(seconds / 3600);
@@ -469,6 +470,15 @@
         const modelUrl = new URL('models/A320.glb', document.baseURI).href;
         new GLTFLoader().load(modelUrl, gltf => {
           const modelRoot = gltf.scene;
+          const shellMeshes = [];
+          modelRoot.traverse(object => { if (object.isMesh) shellMeshes.push(object); });
+          // Detail pass (plane-model.js): landing gear, spinning engine fans, clear-coated paint. Done before
+          // measuring so the tyres, not the engine bottoms, define where the ground is.
+          const detail = window.StudyQPlane.enhanceGLB(THREE, modelRoot, renderer.capabilities.getMaxAnisotropy());
+          // Smooth the faceting of the low-poly shell with crease-aware normals (keeps the hard edges, rounds the curves).
+          import('https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/utils/BufferGeometryUtils.js')
+            .then(utils => shellMeshes.forEach(mesh => { mesh.geometry = utils.toCreasedNormals(mesh.geometry, 38 * Math.PI / 180); }))
+            .catch(error => console.warn('[StudyQ Airways] Smooth normals unavailable:', error));
           modelRoot.updateMatrixWorld(true);
           const bounds = new THREE.Box3().setFromObject(modelRoot);
           const size = bounds.getSize(new THREE.Vector3());
@@ -493,7 +503,7 @@
           const root = new THREE.Group();
           root.add(orient);
           root.traverse(object => { if (object.isMesh) { object.castShadow = false; object.frustumCulled = false; } });
-          model = { root, parts: { strobes: [], beacons: [], landing: [], fans: [], gear: new THREE.Group() } };
+          model = { root, parts: { strobes: [], beacons: [], landing: [], fans: detail.fans, gear: detail.gear } };
           gear = model.parts.gear;
           planeScene.add(root);
           const shadow = root.clone(true);
@@ -501,6 +511,7 @@
           shadow.traverse(object => { if (object.isMesh) object.material = shadowMaterial; });
           shadow.scale.z = 0.02; // flatten in map space (root has no rotation of its own)
           shadowScene.add(shadow);
+          model.shadowGear = shadow.getObjectByName('gear');
 
           // Engine positions measured from the GLB (right engine z ≈ +5.0 m, left ≈ -5.4 m from the centreline).
           engineLateral = { right: (4.95 - center.z) * fitScale, left: (-5.45 - center.z) * fitScale };
@@ -542,6 +553,10 @@
           addLight('#ffffff', -21.1, 2.1, 0.05, 0.06, model_strobes);       // tail strobe
           addLight('#ff2a2a', -4, 2.75, 0, 0.06, model_beacons);            // anti-collision beacons, top and belly
           addLight('#ff2a2a', -4, -1.75, 0, 0.06, model_beacons);
+          // Landing lights: nose-gear taxi light and wing-root landing lights, on below ~60% of cruise height.
+          addLight('#fff4d6', 10.9, -1.7, 0, 0.07, model.parts.landing);
+          addLight('#fff4d6', 2.6, -0.9, 2.9, 0.07, model.parts.landing);
+          addLight('#fff4d6', 2.6, -0.9, -2.9, 0.07, model.parts.landing);
           model.parts.strobes.push(...model_strobes);
           model.parts.beacons.push(...model_beacons);
           modelReady = true;
@@ -586,6 +601,9 @@
         const strobeOn = strobeCycle < 0.07 || (strobeCycle > 0.2 && strobeCycle < 0.27);
         const beaconOn = (t % 1.2) < 0.14;
         model.parts.gear.visible = alt < 0.2;
+        if (model.shadowGear) model.shadowGear.visible = alt < 0.2;
+        model.parts.fans.forEach((fan, index) => { fan.rotation.x = t * (index ? 9 : 9.7); });
+        model.parts.landing.forEach(light => { light.visible = alt < 0.6; });
         model.parts.strobes.forEach(light => { light.visible = strobeOn; });
         model.parts.beacons.forEach(light => { light.visible = beaconOn; });
 
@@ -986,14 +1004,14 @@
         <div class="hud-pct" data-hud="pct">0% along route</div>
       </div>
       <div class="hud-top-right hud-fade">
-        <button class="hud-btn hud-glass" type="button" data-hud="follow" aria-pressed="true"></button>
-        <button class="hud-btn hud-glass" type="button" data-hud="reset">Reset view</button>
-        <button class="hud-btn hud-glass" type="button" data-hud="exit">Exit fullscreen</button>
+        <button class="hud-btn glass-button" type="button" data-hud="follow" aria-pressed="true"></button>
+        <button class="hud-btn glass-button" type="button" data-hud="reset">Reset view</button>
+        <button class="hud-btn glass-button" type="button" data-hud="exit">Exit fullscreen</button>
       </div>
       <div class="hud-dock hud-glass">
         <div class="hud-mode hud-fade" data-hud="mode">Focus</div>
         <div class="hud-time" data-hud="time" aria-hidden="true">--:--</div>
-        <button class="hud-play hud-fade" type="button" data-hud="play"><svg viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true" data-hud="play-icon"></svg><span data-hud="play-text">Start</span></button>
+        <button class="hud-play hud-fade search-button" type="button" data-hud="play"><svg viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true" data-hud="play-icon"></svg><span data-hud="play-text">Start</span></button>
       </div>
       <div class="hud-progress" aria-hidden="true"><span class="hud-progress-fill" data-hud="fill"></span></div>`;
     layout.append(hud);
@@ -1060,7 +1078,7 @@
       if (map) desiredPitch = MAP_PITCH;
       resizeSoon();
     }
-    const toggleImmersive = () => (layout.classList.contains('is-immersive') ? exit() : enter());
+    toggleImmersive = () => (layout.classList.contains('is-immersive') ? exit() : enter());
 
     button.addEventListener('click', toggleImmersive);
     q('exit').addEventListener('click', exit);
@@ -1101,13 +1119,8 @@
     interval = window.setInterval(tick, 1000);
     setClock();
   });
-  fullscreenButton.addEventListener('click', async () => {
-    if (document.fullscreenElement) await document.exitFullscreen();
-    else if (timerPanel.requestFullscreen) await timerPanel.requestFullscreen();
-  });
-  document.addEventListener('fullscreenchange', () => {
-    const label = document.fullscreenElement ? 'Exit fullscreen timer' : 'Fullscreen timer';
-    fullscreenButton.title = label;
-    fullscreenButton.setAttribute('aria-label', label);
-  });
+  // The expand button next to the timer digits opens the immersive fullscreen flight (map + glass HUD).
+  fullscreenButton.title = 'Fullscreen flight';
+  fullscreenButton.setAttribute('aria-label', 'Fullscreen flight');
+  fullscreenButton.addEventListener('click', () => toggleImmersive());
 })();

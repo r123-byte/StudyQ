@@ -562,5 +562,125 @@
     return target.texture;
   }
 
-  window.StudyQPlane = { create, createEnvironment, SPAN, GROUND_OFFSET };
+
+  // ── Detail pass for the A320.glb ─────────────────────────────────────
+  // The GLB is a clean but low-poly shell (about 5k triangles, one 1024px texture) with no landing gear.
+  // This adds what is missing, in the GLB's own space (metres: nose +X, up +Y, right wing +Z):
+  //   - full landing gear: oleo struts, chrome pistons, twin wheels with tyres, hubs, brake discs, gear doors
+  //   - a spinning fan in each engine intake
+  //   - landing / taxi lights
+  // and upgrades the paint to a glossy clear-coated physical material.
+  // Returns { gear, fans, landingLights, groundY }, where groundY is the height of the tyres' lowest point.
+  function enhanceGLB(THREE, modelRoot, maxAnisotropy = 8) {
+    const GROUND_Y = -3.5;               // tyre contact height in GLB space (engines clear the ground by about 0.7 m)
+    const result = { gear: new THREE.Group(), fans: [], landingLights: [], groundY: GROUND_Y };
+    result.gear.name = 'gear';
+
+    // Paint: keep the livery texture, add a clear coat and proper texture filtering.
+    modelRoot.traverse(object => {
+      if (!object.isMesh) return;
+      const old = object.material;
+      if (old.map) { old.map.anisotropy = maxAnisotropy; old.map.needsUpdate = true; }
+      object.material = new THREE.MeshPhysicalMaterial({
+        map: old.map || null, color: old.color ? old.color.clone() : 0xffffff,
+        roughness: 0.34, metalness: 0.12, clearcoat: 0.75, clearcoatRoughness: 0.16,
+        side: THREE.DoubleSide, envMapIntensity: 1.1
+      });
+    });
+
+    const chrome = new THREE.MeshStandardMaterial({ color: 0xd5dbe3, metalness: 0.95, roughness: 0.22 });
+    const oleo = new THREE.MeshStandardMaterial({ color: 0x8a939e, metalness: 0.7, roughness: 0.45 });
+    const dark = new THREE.MeshStandardMaterial({ color: 0x2a2f36, metalness: 0.4, roughness: 0.55 });
+    const tyre = new THREE.MeshStandardMaterial({ color: 0x15171a, metalness: 0, roughness: 0.92 });
+    const hub = new THREE.MeshStandardMaterial({ color: 0xc4ccd6, metalness: 0.9, roughness: 0.3 });
+    const brake = new THREE.MeshStandardMaterial({ color: 0x6b4a40, metalness: 0.6, roughness: 0.6 });
+    const door = new THREE.MeshStandardMaterial({ color: 0xeef3f9, metalness: 0.1, roughness: 0.4, side: THREE.DoubleSide });
+
+    const add = (parent, geometry, material, x, y, z, rx = 0, ry = 0, rz = 0) => {
+      const mesh = new THREE.Mesh(geometry, material);
+      mesh.position.set(x, y, z);
+      mesh.rotation.set(rx, ry, rz);
+      parent.add(mesh);
+      return mesh;
+    };
+    const cyl = (r, length, segments = 16) => new THREE.CylinderGeometry(r, r, length, segments);
+    // A wheel whose axle runs along Z (the aircraft's span axis).
+    const wheel = (parent, x, y, z, radius, width) => {
+      add(parent, cyl(radius, width, 28), tyre, x, y, z, Math.PI / 2);
+      add(parent, cyl(radius * 0.58, width + 0.04, 20), hub, x, y, z, Math.PI / 2);
+      add(parent, cyl(radius * 0.36, width + 0.07, 16), dark, x, y, z, Math.PI / 2);
+      add(parent, cyl(radius * 0.47, width * 0.5, 18), brake, x, y, z, Math.PI / 2);
+    };
+
+    // Main gear: one leg per side under the wing root, twin wheels side by side.
+    const tyreR = 0.585;
+    for (const side of [1, -1]) {
+      const leg = new THREE.Group();
+      const x = -2.2;
+      const z = 3.85 * side;
+      const axleY = GROUND_Y + tyreR;
+      add(leg, cyl(0.15, 1.15, 18), oleo, x, -1.2, z);                   // outer cylinder
+      add(leg, cyl(0.095, 1.25, 16), chrome, x, -2.0, z);                // chrome piston
+      add(leg, cyl(0.075, 1.5, 14), dark, x, axleY, z, Math.PI / 2);     // axle beam
+      add(leg, cyl(0.045, 0.95, 10), oleo, x - 0.2, -1.55, z + 0.12 * side, 0, 0, 0.35); // torque link
+      add(leg, cyl(0.04, 0.9, 10), oleo, x + 0.2, -1.5, z - 0.1 * side, 0, 0, -0.3);     // side brace
+      wheel(leg, x, axleY, z + 0.5, tyreR, 0.4);
+      wheel(leg, x, axleY, z - 0.5, tyreR, 0.4);
+      add(leg, new THREE.BoxGeometry(1.0, 1.3, 0.035), door, x, -1.1, z + 0.62 * side); // leg door
+      result.gear.add(leg);
+    }
+    // Nose gear: steering leg, twin wheels, small doors.
+    {
+      const leg = new THREE.Group();
+      const x = 10.7;
+      const noseR = 0.38;
+      const axleY = GROUND_Y + noseR;
+      add(leg, cyl(0.11, 0.95, 16), oleo, x, -1.75, 0);
+      add(leg, cyl(0.07, 1.1, 14), chrome, x, -2.45, 0);
+      add(leg, cyl(0.17, 0.2, 16), dark, x, -2.0, 0);                    // steering collar
+      add(leg, cyl(0.055, 0.85, 12), dark, x, axleY, 0, Math.PI / 2);
+      wheel(leg, x, axleY, 0.27, noseR, 0.27);
+      wheel(leg, x, axleY, -0.27, noseR, 0.27);
+      add(leg, new THREE.BoxGeometry(1.3, 0.9, 0.03), door, x + 0.1, -1.5, 0.5);
+      add(leg, new THREE.BoxGeometry(1.3, 0.9, 0.03), door, x + 0.1, -1.5, -0.5);
+      result.gear.add(leg);
+    }
+    modelRoot.add(result.gear);
+
+    // Engine fans: a translucent spinning blade disc just inside each intake lip.
+    const fanMap = (() => {
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = 256;
+      const ctx = canvas.getContext('2d');
+      ctx.translate(128, 128);
+      for (let i = 0; i < 18; i += 1) {
+        ctx.rotate(Math.PI * 2 / 18);
+        const g = ctx.createLinearGradient(0, -20, 0, -124);
+        g.addColorStop(0, 'rgba(70,80,92,.95)');
+        g.addColorStop(1, 'rgba(190,200,212,.9)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.moveTo(-5, -22);
+        ctx.quadraticCurveTo(22, -70, 30, -124);
+        ctx.lineTo(6, -124);
+        ctx.quadraticCurveTo(-2, -70, 5, -22);
+        ctx.fill();
+      }
+      const texture = new THREE.CanvasTexture(canvas);
+      texture.colorSpace = THREE.SRGBColorSpace;
+      texture.anisotropy = maxAnisotropy;
+      return texture;
+    })();
+    for (const [z] of [[4.88], [-5.47]]) {
+      const geometry = new THREE.CircleGeometry(1.0, 48);
+      geometry.rotateY(Math.PI / 2); // face +X (forward)
+      const fan = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ map: fanMap, transparent: true, opacity: 0.6, depthWrite: false, side: THREE.DoubleSide }));
+      fan.position.set(3.9, -1.56, z);
+      modelRoot.add(fan);
+      result.fans.push(fan);
+    }
+    return result;
+  }
+
+  window.StudyQPlane = { create, createEnvironment, enhanceGLB, SPAN, GROUND_OFFSET };
 })();

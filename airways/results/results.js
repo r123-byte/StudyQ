@@ -61,6 +61,7 @@
   let fitCam = null;
   let following = true;       // camera locked on the plane
   let userZoomOffset = 0;     // zoom the user added on top of the automatic zoom
+  let applyZoomAnchor = () => {}; // makes wheel / pinch zoom aim at the plane while following (set once the map exists)
   let userGesture = false;
   let userPanned = false;
   let lockTime = 0;           // seconds since the camera mode last changed
@@ -589,7 +590,11 @@
         const position = maplibregl.MercatorCoordinate.fromLngLat([lng, lat], 0);
         const metersPerPixel = 78271.51696402048 * Math.cos(rad(lat)) / Math.pow(2, map.getZoom());
         // Real size when zoomed in on the runway, constant on-screen size when zoomed out.
-        const spanMeters = Math.max(PLANE_REAL_SPAN_M, PLANE_PIXEL_SPAN * metersPerPixel);
+        // Zooming in beyond the automatic zoom magnifies the plane along with the map (instead of leaving it a 64 px
+        // icon on an ever bigger map), so you really zoom in on the plane. Computed live from the map's zoom so it is
+        // smooth during the gesture itself.
+        const zoomBoost = planeZoomBoost(map.getZoom(), planeState);
+        const spanMeters = Math.max(PLANE_REAL_SPAN_M, PLANE_PIXEL_SPAN * zoomBoost * metersPerPixel);
         const scale = position.meterInMercatorCoordinateUnits() * spanMeters / PLANE_MODEL_SPAN;
         const flip = new THREE.Vector3(scale, -scale, scale);
         const yaw = new THREE.Matrix4().makeRotationZ(-rad(heading));
@@ -629,7 +634,7 @@
         // lock-step with the plane and camera.
         const metersPerUnit = spanMeters / PLANE_MODEL_SPAN;
         const headDistance = planeState.dist - TRAIL_START * metersPerUnit;
-        const trailLength = Math.max(1, TRAIL_PX * metersPerPixel);
+        const trailLength = Math.max(1, TRAIL_PX * zoomBoost * metersPerPixel);
         const n = TRAIL_SAMPLES;
         const px = new Float64Array(n);
         const py = new Float64Array(n);
@@ -708,9 +713,16 @@
   function setFollowing(on) {
     following = on;
     lockTime = 0;
+    applyZoomAnchor();
     if (!cameraToggle) return;
     cameraToggle.setAttribute('aria-pressed', String(on));
     cameraToggle.querySelector('span').textContent = on ? 'Following plane' : 'Follow plane';
+  }
+
+  // How much bigger than its normal on-screen size the plane is drawn: 1 at the automatic zoom, doubling per zoom level
+  // the user adds beyond it.
+  function planeZoomBoost(zoom, state) {
+    return Math.pow(2, Math.max(0, zoom - scheduledZoom(state)));
   }
 
   // Zoom for the current stage of the flight: close on the runway, wider in the climb, widest at cruise.
@@ -744,7 +756,7 @@
     // what made the follow jitter before).
     const zoom = scheduledZoom(state) + userZoomOffset;
     const metersPerPixel = 78271.51696402048 * Math.cos(rad(state.lat)) / Math.pow(2, zoom);
-    const unitMeters = Math.max(PLANE_REAL_SPAN_M, PLANE_PIXEL_SPAN * metersPerPixel) / PLANE_MODEL_SPAN;
+    const unitMeters = Math.max(PLANE_REAL_SPAN_M, PLANE_PIXEL_SPAN * planeZoomBoost(zoom, state) * metersPerPixel) / PLANE_MODEL_SPAN;
     const height = (GROUND_OFFSET + state.alt * CRUISE_HEIGHT) * unitMeters;
     const shift = height * Math.tan(rad(Math.min(map.getPitch(), 70)));
     const bearing = rad(map.getBearing());
@@ -934,6 +946,16 @@
           ]
         }
       });
+      // While following, the plane sits at the centre of the screen, so wheel and pinch zoom must aim at the centre, not
+      // at the cursor; otherwise the view zooms toward some random spot and then snaps back to the plane.
+      applyZoomAnchor = () => {
+        const options = following ? { around: 'center' } : undefined;
+        map.scrollZoom.disable();
+        map.scrollZoom.enable(options);
+        map.touchZoomRotate.disable();
+        map.touchZoomRotate.enable(options);
+      };
+      applyZoomAnchor();
       map.addControl(new maplibregl.AttributionControl({ compact: true }), 'bottom-right');
       map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'top-right');
 
@@ -960,7 +982,7 @@
           userPanned = false;
           setFollowing(false);
         } else if (following && planeState && fitCam && !(liveFraction() <= 0 && !interval)) {
-          userZoomOffset = clamp(map.getZoom() - scheduledZoom(planeState), -6, 4);
+          userZoomOffset = clamp(map.getZoom() - scheduledZoom(planeState), -6, 5);
           lockTime = 0;
         }
       });

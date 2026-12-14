@@ -668,3 +668,17 @@ html.immersive-lock, html.immersive-lock body { overflow: hidden; }
 .immersive-hud .hud-cities { color: #284a73; font-weight: 700; }
 .immersive-hud .hud-pct, .immersive-hud .hud-mode { color: #1550a0; }
 .immersive-hud .hud-time { color: #08234a; }
+
+/* ── Immersive HUD: clock dead centre ──────────────────────────────────
+   Three-column grid with equal outer columns, so the time sits exactly in the middle of the dock (and of the screen),
+   whatever the widths of the mode label and the play button. */
+.immersive-hud .hud-dock {
+  display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 1.3rem; padding: .65rem;
+}
+.immersive-hud .hud-dock .hud-mode { justify-self: start; padding-left: 1.1rem; }
+.immersive-hud .hud-dock .hud-time { justify-self: center; text-align: center; }
+.immersive-hud .hud-dock .hud-play { justify-self: end; }
+@media (max-width: 700px) {
+  .immersive-hud .hud-dock { gap: .8rem; padding: .65rem; }
+  .immersive-hud .hud-dock .hud-mode { display: block; visibility: hidden; padding-left: 0; }
+}

@@ -224,32 +224,65 @@
     const head = pts.map((point, i) => bearingBetween(point, pts[Math.min(i + 1, pts.length - 1)]));
     head[head.length - 1] = head[head.length - 2];
 
-    const dLift = L1 * 0.72;
-    const dRotate = L1 * 0.6;
+    const dLift = L1 * 0.72;     // lift-off point
+    const dRotate = L1 * 0.6;    // rotation speed V_R reached: the nose starts coming up here
     const dD = cum[iD];
     const dE = cum[iE];
     const dTouch = cum[iT] + 450;
-    const alt = [];
+
+    // ── Take-off physics ──────────────────────────────────────────────
+    //  1. Ground roll, then rotation at V_R: pitch rises smoothly (about 3°/s) to ~10° while the wheels stay on the runway.
+    //  2. Lift-off: the aircraft only starts to climb here. The flight-path angle is 0 at the wheels-off moment and builds
+    //     to ~9° (an A320 climbs at roughly 3000 ft/min at ~160 kt, so about 9-10°) over the next few hundred metres.
+    //  3. Pitch attitude = flight-path angle + angle of attack (~5.5° at climb speed). The nose therefore goes on up to
+    //     ~14° just after lift-off, instead of hanging at 10° close to the ground.
+    //  4. The climb gradient then eases off as the aircraft accelerates, and it levels out smoothly at cruise level.
+    // Altitude is the integral of the gradient (in metres), so the shape of the climb is physical by construction.
+    const S = Math.max(1000, dD - dLift);   // ground distance available for the climb
+    const G0 = 0.158;                       // tan(9°)
+    const SR = 300;                         // metres to establish the climb angle after lift-off
+    const SU = S * 0.55;                    // where the climb starts to ease toward level flight
+    const STEP = 25;
+    const baseGradient = x => G0 * smoothstep(x / SR) * (1 - smoothstep((x - SU) / Math.max(1, S - SU)));
+    let integral = 0;
+    for (let x = STEP / 2; x < S; x += STEP) integral += baseGradient(x) * STEP;
+    // Cruise level follows from the available distance (short routes cruise lower).
+    const gradientScale = integral > 11000 ? 11000 / integral : integral < 2500 ? Math.min(1.2, 2500 / integral) : 1; // never steeper than ~11°
+    const gradient = x => baseGradient(x) * gradientScale;
+    const climbTable = [0];
+    for (let x = STEP; x <= S + STEP; x += STEP) climbTable.push(climbTable[climbTable.length - 1] + gradient(x - STEP / 2) * STEP);
+    const cruiseAltM = climbTable[Math.min(climbTable.length - 1, Math.round(S / STEP))];
+    const climbAlt = x => {
+      const i = clamp(x / STEP, 0, climbTable.length - 1);
+      const lo = Math.floor(i);
+      return lerp(climbTable[lo], climbTable[Math.min(lo + 1, climbTable.length - 1)], i - lo);
+    };
+
+    const alt = [];     // 0..1 fraction of cruise level (drives trail, bank, etc.)
+    const altM = [];    // metres above the ground
     const pitch = [];
     cum.forEach(dist => {
-      let a = 0;
+      let h = 0;
       let p = 0;
       if (dist < dLift) {
         p = dist > dRotate ? 10 * smoothstep((dist - dRotate) / (dLift - dRotate)) : 0;
       } else if (dist < dD) {
-        const t = (dist - dLift) / (dD - dLift);
-        a = smoothstep(t);
-        p = lerp(10, 0, smoothstep(t));
+        const x = dist - dLift;
+        h = Math.min(cruiseAltM, climbAlt(x));
+        const gammaDeg = Math.atan(gradient(x)) * 180 / Math.PI;
+        const aoaDeg = lerp(5.5, 0, smoothstep(x / S));
+        p = lerp(10, gammaDeg + aoaDeg, smoothstep(x / 600)); // continuous with the 10° at lift-off
       } else if (dist <= dE) {
-        a = 1;
+        h = cruiseAltM;
       } else if (dist < dTouch) {
         const t = (dist - dE) / (dTouch - dE);
-        a = Math.pow(1 - t, 1.25);
+        h = cruiseAltM * Math.pow(1 - t, 1.25);
         p = t < 0.88 ? -2.5 * Math.sin(Math.PI * Math.min(1, t / 0.88)) : lerp(0, 4, smoothstep((t - 0.88) / 0.12));
       } else {
         p = 4 * (1 - smoothstep((dist - dTouch) / 300));
       }
-      alt.push(a);
+      altM.push(h);
+      alt.push(h / cruiseAltM);
       pitch.push(p);
     });
 
@@ -272,7 +305,7 @@
     // Time split: take-off and landing get their own slices of the timer, cruise gets the rest.
     const w1 = clamp(clamp(focusSeconds * 0.08, 90, 300) / focusSeconds, 0.001, 0.2);
     const w3 = clamp(clamp(focusSeconds * 0.11, 150, 420) / focusSeconds, 0.001, 0.22);
-    return { pts, cum, head, alt, pitch, bank, dLift, dD, dE, dTouch, w1, w3, end: cum[cum.length - 1], depRunway: dep.name, arrRunway: arr.name };
+    return { pts, cum, head, alt, altM, cruiseAltM, pitch, bank, dLift, dD, dE, dTouch, w1, w3, end: cum[cum.length - 1], depRunway: dep.name, arrRunway: arr.name };
   }
 
   // Maps timer progress (0..1) to a distance along the flight: accelerate on take-off, decelerate on landing.
@@ -286,7 +319,7 @@
     return flightPath.dD + (flightPath.dE - flightPath.dD) * ((f - flightPath.w1) / (1 - flightPath.w1 - flightPath.w3));
   }
   function stateAtDistance(distance) {
-    const { pts, cum, head, alt, pitch, bank } = flightPath;
+    const { pts, cum, head, alt, altM, pitch, bank } = flightPath;
     const dist = clamp(distance, 0, flightPath.end);
     let lo = 0;
     let hi = cum.length - 1;
@@ -299,6 +332,7 @@
       lat: lerp(pts[lo].lat, pts[hi].lat, t),
       lng: lerp(pts[lo].lng, pts[hi].lng, t),
       alt: lerp(alt[lo], alt[hi], t),
+      altM: lerp(altM[lo], altM[hi], t),
       pitch: lerp(pitch[lo], pitch[hi], t),
       bank: lerp(bank[lo], bank[hi], t),
       heading: lerpAngle(head[lo], head[hi], t),
@@ -584,7 +618,7 @@
           renderer.setViewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
         }
         const matrix = new THREE.Matrix4().fromArray(args?.defaultProjectionData?.mainMatrix ?? args?.modelViewProjectionMatrix ?? args);
-        const { lat, heading, pitch, bank, alt } = planeState;
+        const { lat, heading, pitch, bank, alt, altM } = planeState;
         // Draw the plane in the world copy the camera is looking at (matters on routes across the date line).
         const lng = planeState.lng + 360 * Math.round((map.getCenter().lng - planeState.lng) / 360);
         const position = maplibregl.MercatorCoordinate.fromLngLat([lng, lat], 0);
@@ -596,6 +630,7 @@
         const zoomBoost = planeZoomBoost(map.getZoom(), planeState);
         const spanMeters = Math.max(PLANE_REAL_SPAN_M, PLANE_PIXEL_SPAN * zoomBoost * metersPerPixel);
         const scale = position.meterInMercatorCoordinateUnits() * spanMeters / PLANE_MODEL_SPAN;
+        const heightNow = heightUnits(altM, alt, metersPerPixel, spanMeters / PLANE_MODEL_SPAN);
         const flip = new THREE.Vector3(scale, -scale, scale);
         const yaw = new THREE.Matrix4().makeRotationZ(-rad(heading));
         const roll = new THREE.Matrix4().makeRotationY(rad(bank));
@@ -605,14 +640,15 @@
         const strobeCycle = t % 1.4;
         const strobeOn = strobeCycle < 0.07 || (strobeCycle > 0.2 && strobeCycle < 0.27);
         const beaconOn = (t % 1.2) < 0.14;
-        model.parts.gear.visible = alt < 0.2;
-        if (model.shadowGear) model.shadowGear.visible = alt < 0.2;
+        const gearDown = altM < 90; // retracted shortly after lift-off, once the climb is established
+        model.parts.gear.visible = gearDown;
+        if (model.shadowGear) model.shadowGear.visible = gearDown;
         model.parts.fans.forEach((fan, index) => { fan.rotation.x = t * (index ? 9 : 9.7); });
-        model.parts.landing.forEach(light => { light.visible = alt < 0.6; });
+        model.parts.landing.forEach(light => { light.visible = altM < 3050; }); // on below 10,000 ft
         model.parts.strobes.forEach(light => { light.visible = strobeOn; });
         model.parts.beacons.forEach(light => { light.visible = beaconOn; });
 
-        const shadowOffset = alt * CRUISE_HEIGHT * scale * 0.45;
+        const shadowOffset = heightNow * scale * 0.45;
         const shadowTransform = new THREE.Matrix4()
           .makeTranslation(position.x + shadowOffset, position.y + shadowOffset, position.z + scale * 0.01)
           .scale(flip).multiply(yaw).multiply(roll);
@@ -620,7 +656,7 @@
         renderer.resetState();
         renderer.render(shadowScene, camera);
 
-        const lift = (GROUND_OFFSET + alt * CRUISE_HEIGHT) * scale;
+        const lift = (GROUND_OFFSET + heightNow) * scale;
         const planeTransform = new THREE.Matrix4()
           .makeTranslation(position.x, position.y, position.z + lift)
           .scale(flip).multiply(yaw)
@@ -647,7 +683,7 @@
           const m = maplibregl.MercatorCoordinate.fromLngLat([sampleLng, sample.lat], 0);
           px[i] = (m.x - position.x) / scale;
           py[i] = -(m.y - position.y) / scale;
-          pz[i] = GROUND_OFFSET + sample.alt * CRUISE_HEIGHT - TRAIL_ENGINE_HEIGHT;
+          pz[i] = GROUND_OFFSET + heightUnits(sample.altM, sample.alt, metersPerPixel, metersPerUnit) - TRAIL_ENGINE_HEIGHT;
           visibility[i] = smoothstep((sample.alt - 0.55) / 0.35);
           if (visibility[i] > 0.01) anyVisible = true;
         }
@@ -719,6 +755,18 @@
     cameraToggle.querySelector('span').textContent = on ? 'Following plane' : 'Follow plane';
   }
 
+  // Height of the plane above its shadow, in model units. Near the ground this is the real height in metres, so a take-off
+  // climb looks like a take-off climb at any zoom; it is soft-capped in pixels so a steep climb never lifts the plane out of
+  // the frame, and never lower than the schematic cruise height (so cruise looks as before).
+  function heightUnits(altM, alt01, metersPerPixel, unitMeters) {
+    const pxPerUnit = unitMeters / metersPerPixel;
+    const realPx = altM / metersPerPixel;
+    const KNEE = 220;
+    const CAP = 360;
+    const px = realPx <= KNEE ? realPx : KNEE + (CAP - KNEE) * (1 - Math.exp(-(realPx - KNEE) / (CAP - KNEE)));
+    return Math.max(px / pxPerUnit, alt01 * CRUISE_HEIGHT);
+  }
+
   // How much bigger than its normal on-screen size the plane is drawn: 1 at the automatic zoom, doubling per zoom level
   // the user adds beyond it.
   function planeZoomBoost(zoom, state) {
@@ -757,7 +805,7 @@
     const zoom = scheduledZoom(state) + userZoomOffset;
     const metersPerPixel = 78271.51696402048 * Math.cos(rad(state.lat)) / Math.pow(2, zoom);
     const unitMeters = Math.max(PLANE_REAL_SPAN_M, PLANE_PIXEL_SPAN * planeZoomBoost(zoom, state) * metersPerPixel) / PLANE_MODEL_SPAN;
-    const height = (GROUND_OFFSET + state.alt * CRUISE_HEIGHT) * unitMeters;
+    const height = (GROUND_OFFSET + heightUnits(state.altM, state.alt, metersPerPixel, unitMeters)) * unitMeters;
     const shift = height * Math.tan(rad(Math.min(map.getPitch(), 70)));
     const bearing = rad(map.getBearing());
     const lat = state.lat + deg(shift * Math.cos(bearing) / EARTH_M);

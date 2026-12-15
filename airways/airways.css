@@ -501,13 +501,20 @@ body.mode-break .study-session-panel .session-info { border-top-color:rgba(150,2
 .is-printed .pass-printer { opacity: 0; transition: opacity .55s ease .5s; }
 @keyframes slotFeed { to { transform: translateX(120%); } }
 
-/* The pass feeds straight out of the slot, top first, with the small stepped
-   increments of a real roller feed. No tilt, no wobble, no bounce. Kept under
-   both state classes so swapping is-printing for is-printed does not restart it. */
-.is-printing .pass-wrap, .is-printed .pass-wrap { animation: passPrint 2s steps(16, end) both; }
-@keyframes passPrint {
-  0% { clip-path: inset(0 0 100% 0); }
-  100% { clip-path: inset(0 0 0 0); }
+/* The pass prints like real paper: the whole sheet slides down out of the slot
+   at a constant roller speed, then taps down softly when it clears the printer.
+   While feeding, the wrap clips everything still "inside" the printer (the clip
+   is dropped once printed so the glow and shadow can spread). Kept under both
+   state classes so swapping is-printing for is-printed does not restart it. */
+.is-printing .pass-wrap, .is-printed .pass-wrap { animation: none; }
+.is-printing .pass-wrap { clip-path: inset(0 0 0 0); }
+.is-printed .pass-wrap { clip-path: none; }
+.is-printing .boarding-pass, .is-printed .boarding-pass { animation: passFeed 2s linear both; }
+@keyframes passFeed {
+  0% { transform: translateY(-102%); }
+  90% { transform: translateY(0); }
+  94% { transform: translateY(2px); }
+  100% { transform: translateY(0); }
 }
 
 /* Soft glow that blooms behind the freshly printed pass, then breathes. */
@@ -534,14 +541,13 @@ body.mode-break .study-session-panel .session-info { border-top-color:rgba(150,2
 @keyframes inviteDot { 0%, 100% { top: 2px; opacity: 0; } 38% { top: 22%; opacity: 1; } 62% { top: 22%; opacity: .85; } }
 @keyframes stubNudge { 0%, 100% { transform: translate(0, 0) rotate(0deg); } 45% { transform: translate(3px, 1px) rotate(.5deg); } 62% { transform: translate(2.4px, .8px) rotate(.4deg); } }
 
-/* Torn: the pass is clipped to its main part along a zigzag edge at the
-   perforation (--cut-x / --cut-y are set by JS, in px). The zigzag uses the same
-   px amplitude and stops as the ghost stub's edge, so the two rips interlock. */
-.boarding-pass.is-torn { clip-path: polygon(0 0, calc(var(--cut-x, 9999px) + 7px) 0, calc(var(--cut-x, 9999px) - 7px) 10%, calc(var(--cut-x, 9999px) + 7px) 20%, calc(var(--cut-x, 9999px) - 7px) 30%, calc(var(--cut-x, 9999px) + 7px) 40%, calc(var(--cut-x, 9999px) - 7px) 50%, calc(var(--cut-x, 9999px) + 7px) 60%, calc(var(--cut-x, 9999px) - 7px) 70%, calc(var(--cut-x, 9999px) + 7px) 80%, calc(var(--cut-x, 9999px) - 7px) 90%, calc(var(--cut-x, 9999px) + 7px) 100%, 0 100%); }
+/* Torn: the pass is clipped to its main part with a clean, smooth straight cut
+   at the perforation (--cut-x / --cut-y are set by JS, in px). */
+.boarding-pass.is-torn { clip-path: polygon(0 0, var(--cut-x, 9999px) 0, var(--cut-x, 9999px) 100%, 0 100%); }
 
 /* The detached stub: a fixed-position copy that falls just a little away from
    the pass and rests there, so the Go button on it keeps working. */
-.stub-ghost { position: fixed; z-index: 6; pointer-events: none; margin: 0; border-radius: 0 1.8rem 1.8rem 0; background: radial-gradient(120% 54% at 0% 0%, rgba(255,255,255,.98), transparent 62%), radial-gradient(90% 70% at 100% 100%, rgba(215,230,250,.55), transparent 68%), linear-gradient(138deg, rgba(255,255,255,.82), rgba(249,251,254,.66) 48%, rgba(239,245,252,.76)); -webkit-backdrop-filter: blur(18px) saturate(170%); backdrop-filter: blur(18px) saturate(170%); box-shadow: 0 22px 30px -14px rgba(9,43,86,.45), 0 0 0 1px rgba(91,145,207,.16); clip-path: polygon(7px 0, 100% 0, 100% 100%, 7px 100%, -7px 90%, 7px 80%, -7px 70%, 7px 60%, -7px 50%, 7px 40%, -7px 30%, 7px 20%, -7px 10%); }
+.stub-ghost { position: fixed; z-index: 6; pointer-events: none; margin: 0; border-radius: 0 1.8rem 1.8rem 0; background: radial-gradient(120% 54% at 0% 0%, rgba(255,255,255,.98), transparent 62%), radial-gradient(90% 70% at 100% 100%, rgba(215,230,250,.55), transparent 68%), linear-gradient(138deg, rgba(255,255,255,.82), rgba(249,251,254,.66) 48%, rgba(239,245,252,.76)); -webkit-backdrop-filter: blur(18px) saturate(170%); backdrop-filter: blur(18px) saturate(170%); box-shadow: 0 22px 30px -14px rgba(9,43,86,.45), 0 0 0 1px rgba(91,145,207,.16); }
 .stub-ghost > .pass-stub { width: 100%; height: 100%; background: none; border-left: 0; box-shadow: none; }
 .stub-ghost .pass-tear { display: none; }
 .stub-ghost .pass-go { pointer-events: auto; }
@@ -569,8 +575,8 @@ body.mode-break .study-session-panel .session-info { border-top-color:rgba(150,2
   .pass-tear { top: -17px; bottom: auto; left: 6px; right: 6px; width: auto; height: 34px; cursor: ns-resize; }
   .pass-tear::before { top: 50%; left: 2px; bottom: auto; width: calc((100% - 4px) * var(--tear, 0)); height: 2px; transform: translateY(-50%); background: linear-gradient(90deg, rgba(255,222,150,.25), #ffd98d); }
   .pass-tear::after { top: 50%; left: calc(2px + (100% - 4px) * var(--tear, 0)); transform: translate(-50%, -50%); }
-  .boarding-pass.is-torn { clip-path: polygon(0 0, 100% 0, 100% calc(var(--cut-y, 9999px) + 4px), 90% calc(var(--cut-y, 9999px) - 4px), 80% calc(var(--cut-y, 9999px) + 4px), 70% calc(var(--cut-y, 9999px) - 4px), 60% calc(var(--cut-y, 9999px) + 4px), 50% calc(var(--cut-y, 9999px) - 4px), 40% calc(var(--cut-y, 9999px) + 4px), 30% calc(var(--cut-y, 9999px) - 4px), 20% calc(var(--cut-y, 9999px) + 4px), 10% calc(var(--cut-y, 9999px) - 4px), 0% calc(var(--cut-y, 9999px) + 4px), 0 100%); }
-  .stub-ghost { border-radius: 0 0 1.8rem 1.8rem; clip-path: polygon(0 4px, 10% -4px, 20% 4px, 30% -4px, 40% 4px, 50% -4px, 60% 4px, 70% -4px, 80% 4px, 90% -4px, 100% 4px, 100% 100%, 0 100%); }
+  .boarding-pass.is-torn { clip-path: polygon(0 0, 100% 0, 100% var(--cut-y, 9999px), 0 var(--cut-y, 9999px)); }
+  .stub-ghost { border-radius: 0 0 1.8rem 1.8rem; }
   @keyframes inviteLine { 0%, 100% { width: 0; opacity: 0; } 38% { width: 22%; opacity: 1; } 62% { width: 22%; opacity: .8; } }
   @keyframes inviteDot { 0%, 100% { left: 2px; opacity: 0; } 38% { left: 22%; opacity: 1; } 62% { left: 22%; opacity: .85; } }
   @keyframes stubNudge { 0%, 100% { transform: translate(0, 0) rotate(0deg); } 45% { transform: translate(1px, 3px) rotate(-.4deg); } 62% { transform: translate(.8px, 2.4px) rotate(-.3deg); } }
@@ -584,6 +590,7 @@ body.mode-break .study-session-panel .session-info { border-top-color:rgba(150,2
 @media (prefers-reduced-motion: reduce) {
   .stage-vignette, .pass-printer, .tear-bit { display: none; }
   .is-printing .pass-wrap, .is-printed .pass-wrap { animation: none; clip-path: none; }
+  .is-printing .boarding-pass, .is-printed .boarding-pass { animation: none; transform: none; }
   .pass-wrap { animation: none; }
   .pass-wrap::before { transition: none; opacity: .9; }
   .is-printed .pass-wrap::before { animation: none; }

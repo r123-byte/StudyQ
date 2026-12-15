@@ -180,8 +180,8 @@
     const L1 = Math.hypot(B.x - A.x, B.y - A.y);
     const u1 = { x: (B.x - A.x) / L1, y: (B.y - A.y) / L1 };
     for (let s = 0; s < L1; s += 50) pts.push(fromLocal(o, { x: A.x + u1.x * s, y: A.y + u1.y * s }));
-    for (let s = 0; s <= 8000; s += 250) pts.push(fromLocal(o, { x: B.x + u1.x * s, y: B.y + u1.y * s }));
-    const climbEnd = { x: B.x + u1.x * 8000, y: B.y + u1.y * 8000 };
+    for (let s = 0; s <= 1500; s += 125) pts.push(fromLocal(o, { x: B.x + u1.x * s, y: B.y + u1.y * s }));
+    const climbEnd = { x: B.x + u1.x * 1500, y: B.y + u1.y * 1500 };
     const C = fromLocal(o, climbEnd);
 
     const T = toLocal(d, arr.start);
@@ -192,7 +192,7 @@
     const Fll = fromLocal(d, F);
 
     const total = haversineM(C, Fll);
-    const turn = Math.min(40000, total * 0.28);
+    const turn = Math.min(12000, total * 0.2);
     const fD = turn / total;
     const fE = 1 - turn / total;
     const eps = 2000 / total;
@@ -302,13 +302,24 @@
       });
     }
 
-    // Time split: take-off and landing get their own slices of the timer, cruise gets the rest.
-    const w1 = clamp(clamp(focusSeconds * 0.08, 90, 300) / focusSeconds, 0.001, 0.2);
-    const w3 = clamp(clamp(focusSeconds * 0.11, 150, 420) / focusSeconds, 0.001, 0.22);
-    return { pts, cum, head, alt, altM, cruiseAltM, pitch, bank, dLift, dD, dE, dTouch, w1, w3, end: cum[cum.length - 1], depRunway: dep.name, arrRunway: arr.name };
+    // Time split. The take-off gets a short, punchy slice: its length is solved so the
+    // plane finishes the climb at twice its cruise speed, then eases down into cruise
+    // during the first part of the cruise window (see distanceAt). Landing keeps its own
+    // slice, and the cruise speed follows from the time that is left, so the plane always
+    // arrives exactly when the timer ends.
+    const t3 = clamp(clamp(focusSeconds * 0.11, 150, 420) / focusSeconds, 0.001, 0.22) * focusSeconds;
+    const dCruise = Math.max(1, dE - dD);
+    const t1 = clamp((1.6 * dD * (focusSeconds - t3)) / (2 * dCruise + 1.6 * dD), 20, focusSeconds * 0.18);
+    const w1 = t1 / focusSeconds;
+    const w3 = t3 / focusSeconds;
+    const cruiseSeconds = Math.max(1, focusSeconds - t1 - t3);
+    const s0 = clamp((1.6 * dD / t1) / (dCruise / cruiseSeconds), 1, 2);
+    return { pts, cum, head, alt, altM, cruiseAltM, pitch, bank, dLift, dD, dE, dTouch, w1, w3, s0, end: cum[cum.length - 1], depRunway: dep.name, arrRunway: arr.name };
   }
 
-  // Maps timer progress (0..1) to a distance along the flight: accelerate on take-off, decelerate on landing.
+  // Maps timer progress (0..1) to a distance along the flight: accelerate hard on
+  // take-off, ease from take-off speed into a constant cruise speed that is fitted to
+  // the time that is left, then decelerate on landing.
   function distanceAt(fraction) {
     const f = clamp(fraction, 0, 1);
     if (f <= flightPath.w1) return flightPath.dD * Math.pow(f / flightPath.w1, 1.6);
@@ -316,7 +327,8 @@
       const u = clamp((f - (1 - flightPath.w3)) / flightPath.w3, 0, 1);
       return flightPath.dE + (flightPath.end - flightPath.dE) * (1 - Math.pow(1 - u, 1.6));
     }
-    return flightPath.dD + (flightPath.dE - flightPath.dD) * ((f - flightPath.w1) / (1 - flightPath.w1 - flightPath.w3));
+    const g = (f - flightPath.w1) / (1 - flightPath.w1 - flightPath.w3);
+    return flightPath.dD + (flightPath.dE - flightPath.dD) * (g + (flightPath.s0 - 1) * g * (1 - g));
   }
   function stateAtDistance(distance) {
     const { pts, cum, head, alt, altM, pitch, bank } = flightPath;

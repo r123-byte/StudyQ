@@ -2,6 +2,28 @@
 <html lang="nl">
 <head>
   <script src="../../js/site-navigation-state.js?v=8"></script>
+  <script>
+    // The boarding pass screen always loads with the site sidebar collapsed.
+    // The class is forced before first paint and re-asserted while the nav
+    // scripts initialise; once the user toggles it themselves, it is theirs.
+    (() => {
+      const root = document.documentElement;
+      let userTouched = false, dead = false;
+      const isToggle = t => !!(t && t.closest && t.closest('.site-sidebar-toggle'));
+      addEventListener('pointerdown', e => { if (isToggle(e.target)) userTouched = true; }, true);
+      addEventListener('click', e => { if (isToggle(e.target)) userTouched = true; }, true);
+      const force = () => { if (!userTouched && !dead) root.classList.add('site-nav-collapsed'); };
+      force();
+      document.addEventListener('DOMContentLoaded', () => requestAnimationFrame(force));
+      addEventListener('load', () => setTimeout(force, 120));
+      const obs = new MutationObserver(() => {
+        if (userTouched || dead) { obs.disconnect(); return; }
+        if (!root.classList.contains('site-nav-collapsed')) force();
+      });
+      obs.observe(root, { attributes: true, attributeFilter: ['class'] });
+      setTimeout(() => { dead = true; obs.disconnect(); }, 6000);
+    })();
+  </script>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Boarding Pass | StudyQ Airways</title>
@@ -14,7 +36,7 @@
   <link rel="stylesheet" href="../../language-switcher.css">
   <link rel="stylesheet" href="../../site-navigation.css?v=14">
   <link rel="stylesheet" href="../../site-ui-consistency.css?v=11">
-  <link rel="stylesheet" href="../airways.css?v=19">
+  <link rel="stylesheet" href="../airways.css?v=20">
   <style>
     html.has-site-sidebar body { padding-left:calc(var(--site-sidebar-width) + 1.5rem) !important; background-image:none !important; }
     .top-bar .brand-icon, .top-bar .brand-mark { display:inline-flex !important; width:42px !important; height:42px !important; flex:0 0 42px !important; border:0 !important; border-radius:0 !important; background:transparent !important; box-shadow:none !important; animation:none !important; }
@@ -32,7 +54,7 @@
   <script src="../../page-intro.js?v=8" defer></script>
   <script src="../../js/language-picker.js" defer></script>
   <script src="../airways-data.js" defer></script>
-  <script src="./boarding.js?v=6" defer></script>
+  <script src="./boarding.js?v=7" defer></script>
 </head>
 <body class="boarding-page">
   <div class="sky-bg" aria-hidden="true"></div>
@@ -87,10 +109,7 @@
             <h1>Your boarding pass</h1>
             <p>Check your flight details, then head to the gate.</p>
           </header>
-          <div class="pass-stage" id="pass-stage">
-            <div class="stage-vignette" aria-hidden="true"></div>
-            <div class="pass-printer" aria-hidden="true"><div class="printer-slot"></div></div>
-            <div class="pass-wrap" id="pass-wrap" hidden>
+          <div class="pass-wrap" id="pass-wrap" hidden>
             <article class="boarding-pass">
               <div class="pass-main">
                 <div class="pass-head">
@@ -120,7 +139,6 @@
                 </dl>
               </div>
               <div class="pass-stub">
-                <button class="pass-tear" id="pass-tear" type="button" aria-label="Tear off the stub: drag along the perforation or press Enter"></button>
                 <div class="pass-stub-top">
                   <strong id="pass-stub-route">---  →  ---</strong>
                   <span id="pass-stub-flight">--</span>
@@ -129,7 +147,6 @@
                 <a class="search-button pass-go is-success" id="pass-go" href="../results/">Go</a>
               </div>
             </article>
-            </div>
           </div>
           <p class="pass-error" id="pass-error" hidden>Choose a route first. Go back and pick two different airports.</p>
           <div class="pass-actions"><a class="ghost-button" id="pass-back" href="../">Change flight</a></div>

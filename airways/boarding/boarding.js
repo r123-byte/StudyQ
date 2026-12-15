@@ -122,42 +122,21 @@
   const startPrint = () => {
     wrap.hidden = false;
     if (reduced) { stage.classList.add('is-printed'); return; }
-    const W = wrap.offsetWidth, H = pass.offsetHeight, N = Math.min(26, Math.ceil(H / 12)), h = H / N;
-    const feed = el('div', 'pass-feed'), d3 = el('div', 'feed-3d'), slices = [];
-    feed.style.width = W + 'px'; feed.append(d3);
-    for (let i = 0; i < N; i++) {
-      const c = clone(pass); c.classList.add('feed-slice'); c.inert = true; c.style.width = W + 'px';
-      c.querySelector('.pass-tear')?.remove(); c.append(el('i', 'feed-shade')); d3.append(c); slices.push(c);
-    }
-    stage.append(feed);
-    pass.style.visibility = 'hidden';
+    const H = pass.offsetHeight, FEED = 6;
+    wrap.style.clipPath = 'inset(0 -80px -120px -80px)';   // paper still inside the printer is hidden
+    pass.style.transform = `translateY(${-H}px)`;
     stage.classList.add('is-printing');
     vignette && vignette.classList.add('is-lit');
-    const FEED = 6, PHI0 = 1.05, L = 170, k = { x: 1, v: 0 };
-    let t0 = 0, last = 0;
-    const at = (a, s) => { const i = clamp(Math.floor(s), 0, a.length - 2); return a[i] + (a[i + 1] - a[i]) * (s - i); };
+    let t0 = 0;
     const frame = now => {
-      t0 = t0 || now; last = last || now;
-      const t = (now - t0) / 1000, dt = Math.min(.033, (now - last) / 1000); last = now;
-      const u = clamp(t / FEED), ease = u * u * (3 - 2 * u);
-      const E = H * ease + (u < 1 ? Math.sin(t * 95) * .8 : 0);   // roller position + stepper chatter
-      if (u >= 1) spring(k, 0, 260, 13, dt);                       // release: curl relaxes, slight overshoot
-      const ys = [0], zs = [0]; let y = 0, z = 0;
-      for (let s = 0; s < E + 1; s++) { const p = PHI0 * k.x * Math.exp(-(s + .5) / L); y += Math.cos(p); z += Math.sin(p); ys.push(y); zs.push(z); }
-      slices.forEach((sl, i) => {
-        const y0 = i * h, top = Math.max(y0, H - E);
-        if (top >= y0 + h) { sl.style.visibility = 'hidden'; return; }
-        const s = E - H + top, p = PHI0 * k.x * Math.exp(-s / L);   // arc length of this strip from the slot
-        sl.style.visibility = 'visible';
-        sl.style.clipPath = `inset(${top}px 0 ${Math.max(0, H - y0 - h - 1.2)}px 0)`;
-        sl.style.transformOrigin = `50% ${top}px`;
-        sl.style.transform = `translate3d(0,${at(ys, s) - top}px,${at(zs, s)}px) rotateX(${p}rad)`;
-        sl.lastChild.style.opacity = clamp(.34 * Math.sin(p), 0, .4);  // underside of the curl is darker
-      });
+      t0 = t0 || now;
+      const t = (now - t0) / 1000, u = clamp(t / FEED), ease = u * u * (3 - 2 * u);
+      const E = H * ease + (u < 1 ? Math.sin(t * 95) * .8 : 0);   // slow roller + stepper chatter
+      pass.style.transform = `translateY(${E - H}px)`;
       if (printer) printer.style.transform = `translateX(-50%) translateY(${u < 1 ? Math.sin(t * 110) * .6 : 0}px)`;
       stage.style.setProperty('--glow', (.78 * ease).toFixed(3));
-      if (u >= 1 && Math.abs(k.x) < .003 && Math.abs(k.v) < .05) {
-        feed.remove(); pass.style.visibility = '';
+      if (u >= 1) {
+        pass.style.transform = ''; wrap.style.clipPath = '';
         stage.classList.add('is-printed', 'is-inviting');
         return;
       }
@@ -211,15 +190,14 @@
     pass.style.clipPath = 'polygon(' + (horiz
       ? ['0 0', `${A}px 0`, ...edge.slice().reverse().map(([a, d]) => `${a}px ${d}px`)]
       : ['0 0', ...edge.map(([a, d]) => `${d}px ${a}px`), `0 ${A}px`]).join(',') + ')';
+    const th0 = .04 + .42 * p, th = .06 + (th0 - .06) * relax;   // swing angle, grows as the tear advances
     rows.forEach((row, i) => {
-      const a0 = i * h, a1 = a0 + h + 1, d = f - (a0 + h / 2), psi = d > 0 ? max * (1 - Math.exp(-d / 90)) : 0;
-      const e0 = o(a0), e1 = o(a1);
+      const a0 = i * h, a1 = a0 + h + 1, e0 = o(a0), e1 = o(a1);
       row.style.clipPath = horiz
         ? `polygon(${a0}px ${e0}px,${a1}px ${e1}px,${a1}px ${B}px,${a0}px ${B}px)`
         : `polygon(${e0}px ${a0}px,${B}px ${a0}px,${B}px ${a1}px,${e1}px ${a1}px)`;
-      row.style.transformOrigin = horiz ? `${a0}px 0` : `0 ${a0}px`;
-      row.style.transform = horiz ? `rotateX(${psi}rad)` : `rotateY(${-psi}rad)`;
-      row.lastChild.style.opacity = clamp(.5 * Math.sin(psi), 0, .3);
+      row.style.transformOrigin = horiz ? `${f}px 0` : `0 ${f}px`;
+      row.style.transform = f > a0 + h / 2 ? `rotate(${horiz ? -th : th}rad)` : '';
     });
   };
 
@@ -249,8 +227,8 @@
 
   const release = () => {
     phase = 'fall'; rip(); spawnBits(); buzz([18, 60, 30]); recoil.v = -140;
-    body = rig.horiz ? { x: 0, y: 0, a: 0, vx: 30, vy: 90, w: -.25, floor: 20, relax: { x: 1, v: 0 } }
-                     : { x: 0, y: 0, a: 0, vx: 70, vy: -60, w: .35, floor: 26, relax: { x: 1, v: 0 } };
+    body = rig.horiz ? { x: 0, y: 0, a: 0, vx: 0, vy: 40, w: 0, floor: 20, relax: { x: 1, v: 0 } }
+                     : { x: 0, y: 0, a: 0, vx: 50, vy: 0, w: 0, floor: 26, relax: { x: 1, v: 0 } };
   };
 
   const loop = now => {

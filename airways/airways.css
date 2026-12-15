@@ -486,14 +486,14 @@ body.mode-break .study-session-panel .session-info { border-top-color:rgba(150,2
 
 
 /* ---------- Boarding pass stage: printer, curved feed, tear-off ---------- */
-.pass-stage { position: relative; display: grid; justify-items: center; width: 100%; margin-top: 1rem; }
+.pass-stage { position: relative; display: grid; justify-items: center; width: 100%; margin-top: 2.4rem; }
 .stage-vignette { position: fixed; inset: 0; z-index: 5; pointer-events: none; opacity: 0; transition: opacity 1.2s ease .15s; background: radial-gradient(120% 95% at 50% 44%, transparent 34%, rgba(5,22,46,.34) 66%, rgba(3,14,32,.58) 100%); }
 .stage-vignette.is-lit { opacity: 1; }
 
 /* Printer housing sits above the paper, which emerges from the dark slot under its lip. */
-.pass-printer { position: absolute; top: -24px; left: 50%; transform: translateX(-50%); z-index: 2; width: min(calc(100% + 24px), 900px); height: 30px; border-radius: 14px 14px 9px 9px; background: linear-gradient(180deg, #2c6199, #123a66 55%, #0b2846); box-shadow: inset 0 1px 0 rgba(255,255,255,.35), 0 10px 22px -8px rgba(9,43,86,.55); opacity: 0; transition: opacity .35s ease; pointer-events: none; }
-.pass-printer::before { content: ""; position: absolute; left: 14px; right: 14px; bottom: 3px; height: 7px; border-radius: 5px; background: #020a14; box-shadow: inset 0 2px 3px #000; }
-.pass-printer::after { content: ""; position: absolute; right: 24px; top: 8px; width: 6px; height: 6px; border-radius: 50%; background: #59e08f; box-shadow: 0 0 8px #59e08f; }
+.pass-printer { position: absolute; top: -44px; left: 50%; transform: translateX(-50%); z-index: 2; width: min(calc(100% + 56px), 920px); height: 48px; border-radius: 16px 16px 10px 10px; background: linear-gradient(180deg, #3a74ad, #1a4a7d 45%, #0f3158); box-shadow: inset 0 1px 0 rgba(255,255,255,.4), 0 12px 24px -8px rgba(9,43,86,.6); opacity: 0; transition: opacity .35s ease; pointer-events: none; }
+.pass-printer::before { content: ""; position: absolute; left: 14px; right: 14px; bottom: 0; height: 8px; border-radius: 0 0 6px 6px; background: #020a14; box-shadow: inset 0 3px 4px #000; }
+.pass-printer::after { content: ""; position: absolute; right: 26px; top: 14px; width: 6px; height: 6px; border-radius: 50%; background: #59e08f; box-shadow: 0 0 8px #59e08f; }
 .is-printing .pass-printer { opacity: 1; }
 .is-printed .pass-printer { opacity: 0; transition: opacity .5s ease .35s; }
 
@@ -539,6 +539,8 @@ body.mode-break .study-session-panel .session-info { border-top-color:rgba(150,2
 }
 
 @media (max-width: 760px) {
+  .pass-printer { width: calc(100% + 16px); }
+  .pass-printer::before { left: 2px; right: 2px; }
   .pass-tear { top: -17px; bottom: auto; left: 6px; right: 6px; width: auto; height: 34px; cursor: ns-resize; }
   .stub-row { -webkit-mask: none; mask: none; }
   @keyframes stubNudge { 0%, 100% { transform: translate(0, 0) rotate(0deg); } 45% { transform: translate(1px, 3px) rotate(-.4deg); } 62% { transform: translate(.8px, 2.4px) rotate(-.3deg); } }

@@ -133,7 +133,7 @@
     pass.style.visibility = 'hidden';
     stage.classList.add('is-printing');
     vignette && vignette.classList.add('is-lit');
-    const FEED = 2.3, PHI0 = 1.05, L = 170, k = { x: 1, v: 0 };
+    const FEED = 6, PHI0 = 1.05, L = 170, k = { x: 1, v: 0 };
     let t0 = 0, last = 0;
     const at = (a, s) => { const i = clamp(Math.floor(s), 0, a.length - 2); return a[i] + (a[i + 1] - a[i]) * (s - i); };
     const frame = now => {
@@ -200,6 +200,7 @@
     const off = Array.from({ length: Math.ceil(A / 3) + 2 }, (_, j) => 1 + 1.6 * Math.abs(Math.sin(j * .94)) + Math.random() * .8);
     document.body.append(box);
     stub.style.visibility = 'hidden';
+    tear.style.visibility = 'visible';   // the strip lives inside the stub: keep it receiving the pointer
     rig = { box, d3, rows, A, B, horiz, off, h: A / N, r, cut: horiz ? r.top - pr.top : r.left - pr.left, focused: document.activeElement === tear };
   };
 

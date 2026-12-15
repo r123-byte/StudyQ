@@ -501,7 +501,7 @@ body.mode-break .study-session-panel .session-info { border-top-color:rgba(150,2
 .pass-feed { position: absolute; top: 0; left: 50%; transform: translateX(-50%); z-index: 1; pointer-events: none; filter: drop-shadow(0 22px 26px rgba(39,61,91,.2)); }
 .pass-feed::after { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 34px; z-index: 2; background: linear-gradient(rgba(0,10,25,.28), transparent); }
 .feed-3d { position: relative; width: 100%; height: 0; perspective: 1300px; perspective-origin: 50% 0; }
-.feed-slice { position: absolute !important; top: 0; left: 0; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; background-color: rgba(244,249,255,.6); will-change: transform, clip-path; }
+.feed-slice { position: absolute !important; top: 0; left: 0; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; background-color: #dbe7f7; will-change: transform, clip-path; }
 .feed-shade { position: absolute; inset: 0; z-index: 9; background: #06203d; opacity: 0; pointer-events: none; }
 .is-printing .pass-wrap, .is-printed .pass-wrap { animation: none; }
 
@@ -524,6 +524,7 @@ body.mode-break .study-session-panel .session-info { border-top-color:rgba(150,2
 .tear-rig.is-h .tear-3d { perspective-origin: 50% 0; }
 .stub-row { position: absolute; top: 0; left: 0; margin: 0; overflow: hidden; border-radius: 0 1.8rem 1.8rem 0; will-change: transform, clip-path;
   background: radial-gradient(120% 54% at 0% 0%, rgba(255,255,255,.98), transparent 62%), radial-gradient(90% 70% at 100% 100%, rgba(215,230,250,.55), transparent 68%), linear-gradient(138deg, rgba(255,255,255,.9), rgba(249,251,254,.8) 48%, rgba(239,245,252,.85));
+  background-color: #dfe9f8;
   -webkit-mask: radial-gradient(circle 16px at 0 0, #0000 97%, #000) top / 100% 51% no-repeat, radial-gradient(circle 16px at 0 100%, #0000 97%, #000) bottom / 100% 51% no-repeat;
   mask: radial-gradient(circle 16px at 0 0, #0000 97%, #000) top / 100% 51% no-repeat, radial-gradient(circle 16px at 0 100%, #0000 97%, #000) bottom / 100% 51% no-repeat; }
 .stub-row > .pass-stub { width: 100%; height: 100%; background: none; box-shadow: none; animation: none; }

@@ -714,7 +714,7 @@ html.immersive-lock, html.immersive-lock body { overflow: hidden; }
 /* ---------- Boarding page: sky scene around the pass ---------- */
 .boarding-page .shell { position: relative; z-index: 1; }
 .sky-bg { position: fixed; inset: 0; z-index: 0; pointer-events: none;
-  background: linear-gradient(180deg, rgba(12,38,100,.42), rgba(25,70,150,.12) 45%, rgba(10,30,85,.5)), url("../assets/sunset%20plane.png") center / cover no-repeat; }
+  background: linear-gradient(180deg, rgba(12,38,100,.42), rgba(25,70,150,.12) 45%, rgba(10,30,85,.5)), url("../assets/sunset%20plane.png") center / 100% 100% no-repeat; }
 .boarding-page .brand-wordmark img { filter: brightness(0) invert(1); }
 .boarding-page .top-bar { border-color: rgba(255,255,255,.28); }
 

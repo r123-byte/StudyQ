@@ -16,7 +16,7 @@
   <link rel="stylesheet" href="../language-switcher.css">
   <link rel="stylesheet" href="../site-navigation.css?v=14">
   <link rel="stylesheet" href="../site-ui-consistency.css?v=11">
-  <link rel="stylesheet" href="./airways.css?v=30">
+  <link rel="stylesheet" href="./airways.css?v=29">
   <style>
     html.has-site-sidebar body { padding-left:calc(var(--site-sidebar-width) + 1.5rem) !important; background-image:none !important; }
     .top-bar .brand-icon, .top-bar .brand-mark { display:inline-flex !important; width:42px !important; height:42px !important; flex:0 0 42px !important; border:0 !important; border-radius:0 !important; background:transparent !important; box-shadow:none !important; animation:none !important; }
@@ -590,15 +590,7 @@
     const badge=document.getElementById('ongoing-badge');
     const clearButton=document.getElementById('clear-flights');
 
-    const scroller=document.scrollingElement||document.documentElement;
-    let holdToken=0;
     function showTab(target,focus){
-      // Drop a hold left over from an earlier switch before measuring the page again.
-      document.querySelectorAll('.tab-scroll-hold').forEach(node=>node.remove());
-      // Where the page sits before the swap. A shorter panel clamps the scroll in the
-      // same frame, which reads as a jump when you switch from further down the page.
-      const from=window.scrollY;
-      const token=++holdToken;
       tabBar.dataset.activeTab=target;
       tabButtons.forEach(btn=>{
         const on=btn.dataset.tab===target;
@@ -609,28 +601,6 @@
       });
       Object.keys(panels).forEach(key=>panels[key].classList.toggle('active',key===target));
       if(target==='flights')renderFlights();
-
-      const limit=Math.max(0,scroller.scrollHeight-window.innerHeight);
-      if(from<=limit+1)return; // The new panel is tall enough: nothing moves.
-      // Hold the old page height for a frame so nothing is clamped, then glide down to
-      // the new limit instead of snapping there.
-      const spacer=document.createElement('div');
-      spacer.className='tab-scroll-hold';
-      spacer.setAttribute('aria-hidden','true');
-      spacer.style.cssText=`height:${from-limit}px;pointer-events:none;`;
-      panels[target].after(spacer);
-      window.scrollTo(0,from);
-      window.requestAnimationFrame(()=>{
-        if(token!==holdToken)return;
-        window.scrollTo({top:limit,left:0,behavior:'smooth'});
-      });
-      const release=()=>{
-        window.removeEventListener('scrollend',release);
-        window.clearTimeout(fallback);
-        spacer.remove();
-      };
-      const fallback=window.setTimeout(release,1400);
-      window.addEventListener('scrollend',release,{once:true});
     }
     tabButtons.forEach((btn,index)=>{
       btn.addEventListener('click',()=>showTab(btn.dataset.tab));

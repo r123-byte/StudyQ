@@ -785,9 +785,7 @@ body.session-page.mode-break .study-session-panel .session-info-item svg { color
 .session-page .globe-actions .glass-button[aria-pressed="true"] { background: rgba(54,98,190,.8) !important; }
 
 /* Start / Pause: solid enough to read on blue */
-.session-page .study-session-panel .controls .btn.is-success {
-  background: linear-gradient(118deg, rgba(214,255,232,.94), rgba(176,240,204,.9)) !important;
-}
+
 
 /* Fullscreen timer has no sky behind it, so it gets its own blue */
 .session-page .study-session-panel:fullscreen { background: linear-gradient(150deg,#4f7fd0,#1d3f8c); }
@@ -804,7 +802,6 @@ body.session-page.mode-break .study-session-panel .session-info-item svg { color
   inset: 2px 12px auto; height: 44%; opacity: 1;
   background: linear-gradient(180deg, rgba(255,255,255,.5), rgba(255,255,255,.05));
 }
-.boarding-page .pass-go.search-button::after { content: none; }
 .boarding-page .pass-go.search-button:hover {
   box-shadow: inset 0 1px 1px #fff, inset 0 -8px 16px -6px rgba(190,235,255,.9), 0 0 0 5px rgba(90,165,255,.26), 0 0 40px 6px rgba(72,160,255,.8), 0 16px 30px -12px rgba(20,70,170,.75) !important;
 }
@@ -837,30 +834,97 @@ body.session-page.mode-break .study-session-panel .session-info-item svg { color
 .booking-page .form-status[data-state=error] { color: #ffd9d9; }
 .booking-page .caret { border-color: #fff; }
 
-/* ---------- Shared quiet glass for secondary buttons (map, reset, swap) ---------- */
+
+/* ==========================================================
+   Liquid glass for all Airways pages: frosted refraction, bright rim,
+   curved sheen. Tinted enough to stay readable over the sky.
+   The immersive map HUD keeps its own recipe.
+   ========================================================== */
+
+/* Buttons */
 .session-page .globe-actions .glass-button,
-.booking-page .ghost-button,
 .boarding-page .pass-actions .ghost-button,
-.booking-page .glass-button:not(.is-success):not(.is-danger),
-.booking-page .swap-button {
-  color: #fff !important; text-shadow: none;
-  background: rgba(36,78,165,.4) !important;
-  border: 1px solid rgba(255,255,255,.45) !important;
-  box-shadow: inset 0 1px 1px rgba(255,255,255,.45), 0 10px 26px -10px rgba(8,30,80,.6) !important;
+.booking-page .ghost-button,
+.booking-page .glass-button,
+.booking-page .swap-button,
+.booking-page .search-button,
+.session-page .study-session-panel .controls .btn.is-success {
+  position: relative; isolation: isolate; overflow: hidden;
+  color: #fff !important; text-shadow: 0 1px 4px rgba(8,35,90,.5) !important;
+  background: linear-gradient(118deg, rgba(190,235,255,.42), rgba(70,135,235,.46) 45%, rgba(120,180,255,.55)) !important;
+  border: 1px solid rgba(255,255,255,.85) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(210%) contrast(110%); backdrop-filter: blur(22px) saturate(210%) contrast(110%);
+  box-shadow: inset 2px -2px 1px -1px rgba(255,255,255,.9), inset -2px 2px 1px -1px rgba(255,255,255,.85), inset 5px -5px 1px -5px rgba(255,255,255,.7), inset -5px 5px 1px -5px rgba(255,255,255,.7), 0 10px 24px -10px rgba(8,35,100,.6), 0 0 18px -6px rgba(110,180,255,.6) !important;
 }
-.session-page .globe-actions .glass-button::before, .session-page .globe-actions .glass-button::after,
-.booking-page .ghost-button::before, .booking-page .ghost-button::after,
-.boarding-page .pass-actions .ghost-button::before, .boarding-page .pass-actions .ghost-button::after,
-.booking-page .glass-button:not(.is-success):not(.is-danger)::before, .booking-page .glass-button:not(.is-success):not(.is-danger)::after { content: none; }
-.session-page .globe-actions .glass-button:hover,
-.booking-page .ghost-button:hover,
-.boarding-page .pass-actions .ghost-button:hover,
-.booking-page .glass-button:not(.is-success):not(.is-danger):hover,
-.booking-page .swap-button:hover { background: rgba(54,98,190,.6) !important; }
+.booking-page .search-button.is-success,
+.session-page .study-session-panel .controls .btn.is-success {
+  background: linear-gradient(118deg, rgba(190,255,222,.55), rgba(38,170,110,.62) 48%, rgba(130,235,180,.65)) !important;
+}
+.booking-page .glass-button.is-danger {
+  background: linear-gradient(118deg, rgba(255,210,210,.5), rgba(205,60,70,.6) 48%, rgba(255,150,145,.62)) !important;
+}
 .session-page .globe-actions .glass-button[aria-pressed="true"] {
-  background: rgba(54,98,190,.8) !important; border-color: rgba(255,255,255,.75) !important;
+  background: linear-gradient(118deg, rgba(170,230,255,.6), rgba(50,120,240,.72) 45%, rgba(110,190,255,.75)) !important;
 }
 
-/* Primary and delete buttons stay solid enough to read on blue */
-.booking-page .search-button.is-success, .booking-page .glass-button.is-success { background: linear-gradient(118deg, rgba(214,255,232,.94), rgba(176,240,204,.9)) !important; }
-.booking-page .glass-button.is-danger { background: linear-gradient(118deg, rgba(255,226,226,.94), rgba(255,196,190,.9)) !important; }
+/* Curved sheen and inner rim */
+.session-page .globe-actions .glass-button::before,
+.boarding-page .pass-actions .ghost-button::before,
+.booking-page .ghost-button::before,
+.booking-page .glass-button::before,
+.booking-page .swap-button::before,
+.booking-page .search-button::before,
+.session-page .study-session-panel .controls .btn.is-success::before {
+  content: ""; position: absolute; z-index: 0; inset: 1px; border-radius: inherit; pointer-events: none; opacity: 1;
+  background: linear-gradient(118deg, rgba(255,255,255,.55), rgba(255,255,255,.16) 10%, transparent 28%, transparent 70%, rgba(255,255,255,.26) 88%, rgba(255,255,255,.5)), radial-gradient(120% 100% at 12% 0%, rgba(255,255,255,.35), transparent 52%);
+}
+.session-page .globe-actions .glass-button::after,
+.boarding-page .pass-actions .ghost-button::after,
+.booking-page .ghost-button::after,
+.booking-page .glass-button::after,
+.booking-page .swap-button::after,
+.booking-page .search-button::after,
+.boarding-page .pass-go.search-button::after,
+.session-page .study-session-panel .controls .btn.is-success::after {
+  content: "" !important; position: absolute; z-index: 0; inset: 2px; border-radius: inherit; pointer-events: none;
+  border: 1px solid rgba(255,255,255,.38); box-shadow: inset 0 1px 0 rgba(255,255,255,.6);
+}
+.booking-page .swap-button > *, .session-page .study-session-panel .controls .btn.is-success > * { position: relative; z-index: 1; }
+
+.session-page .globe-actions .glass-button:hover,
+.boarding-page .pass-actions .ghost-button:hover,
+.booking-page .ghost-button:hover,
+.booking-page .glass-button:hover,
+.booking-page .swap-button:hover,
+.booking-page .search-button:hover,
+.session-page .study-session-panel .controls .btn.is-success:hover {
+  box-shadow: inset 2px -2px 1px -1px #fff, inset -2px 2px 1px -1px #fff, inset 5px -5px 1px -5px rgba(255,255,255,.9), inset -5px 5px 1px -5px rgba(255,255,255,.9), 0 16px 30px -12px rgba(8,35,100,.65), 0 0 30px -4px rgba(120,195,255,.85) !important;
+}
+
+/* Panels: glossy edge and sheen */
+.session-page .study-session-layout:not(.is-immersive) .airways-panel,
+.booking-page .airways-panel,
+.booking-page .tabs,
+.boarding-page .boarding-pass {
+  border: 1px solid rgba(255,255,255,.85) !important;
+  -webkit-backdrop-filter: blur(24px) saturate(200%) contrast(108%); backdrop-filter: blur(24px) saturate(200%) contrast(108%);
+  box-shadow: inset 2px -2px 1px -1px rgba(255,255,255,.9), inset -2px 2px 1px -1px rgba(255,255,255,.85), inset 0 0 22px rgba(190,225,255,.25), 0 26px 40px -16px rgba(8,28,80,.5) !important;
+}
+.session-page .study-session-layout:not(.is-immersive) .airways-panel::before,
+.booking-page .airways-panel::before,
+.boarding-page .boarding-pass::before {
+  content: ""; position: absolute; z-index: -1; inset: 1px; border-radius: inherit; pointer-events: none;
+  background: linear-gradient(118deg, rgba(255,255,255,.34), rgba(255,255,255,.08) 12%, transparent 30%, transparent 75%, rgba(255,255,255,.2));
+}
+
+/* Fields, timer card, pass tiles and flight cards */
+.booking-page .glass-trigger,
+.booking-page .custom-duration,
+.booking-page .flight-card,
+.session-page .study-session-panel .timer-card,
+.session-page .study-session-panel .mode-label,
+.boarding-page .pass-grid div {
+  border: 1px solid rgba(255,255,255,.65) !important;
+  -webkit-backdrop-filter: blur(20px) saturate(200%); backdrop-filter: blur(20px) saturate(200%);
+  box-shadow: inset 2px -2px 1px -1px rgba(255,255,255,.8), inset -2px 2px 1px -1px rgba(255,255,255,.75), inset 0 0 16px rgba(200,230,255,.22), 0 12px 24px -16px rgba(8,30,90,.6) !important;
+}

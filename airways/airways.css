@@ -737,9 +737,59 @@ html.immersive-lock, html.immersive-lock body { overflow: hidden; }
 .boarding-page .pass-grid div:nth-child(7)::before { -webkit-mask-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M20%2010c0%206-8%2012-8%2012s-8-6-8-12a8%208%200%200%201%2016%200Z%27/%3E%3Ccircle%20cx%3D%2712%27%20cy%3D%2710%27%20r%3D%273%27/%3E%3C/svg%3E"); mask-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M20%2010c0%206-8%2012-8%2012s-8-6-8-12a8%208%200%200%201%2016%200Z%27/%3E%3Ccircle%20cx%3D%2712%27%20cy%3D%2710%27%20r%3D%273%27/%3E%3C/svg%3E"); }
 .boarding-page .pass-grid div:nth-child(8)::before { -webkit-mask-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M16%2021v-2a4%204%200%200%200-4-4H6a4%204%200%200%200-4%204v2%27/%3E%3Ccircle%20cx%3D%279%27%20cy%3D%277%27%20r%3D%274%27/%3E%3Cpath%20d%3D%27M22%2021v-2a4%204%200%200%200-3-3.87%27/%3E%3Cpath%20d%3D%27M16%203.13a4%204%200%200%201%200%207.75%27/%3E%3C/svg%3E"); mask-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M16%2021v-2a4%204%200%200%200-4-4H6a4%204%200%200%200-4%204v2%27/%3E%3Ccircle%20cx%3D%279%27%20cy%3D%277%27%20r%3D%274%27/%3E%3Cpath%20d%3D%27M22%2021v-2a4%204%200%200%200-3-3.87%27/%3E%3Cpath%20d%3D%27M16%203.13a4%204%200%200%201%200%207.75%27/%3E%3C/svg%3E"); }
 .boarding-page .pass-stub { border-left: 2px dashed rgba(60,110,200,.55); background: linear-gradient(160deg, rgba(255,255,255,.75), rgba(228,240,255,.55)); }
-.boarding-page .pass-go.search-button { display: flex !important; align-items: center; justify-content: center; gap: .35rem; color: #0f2b57 !important; border: 1px solid rgba(255,255,255,.8) !important; line-height: 1; }
-.boarding-page .pass-go.search-button::after { flex: 0 0 18px; display: block; position: relative; top: 1px;
-  background: linear-gradient(180deg, #a5ceff, #5f9df6) !important; box-shadow: 0 0 22px rgba(110,170,255,.85), inset 0 1px 1px rgba(255,255,255,.8) !important; }
-.boarding-page .pass-go.search-button::after { content: ""; width: 18px; height: 18px; background: currentColor; -webkit-mask: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27m9%2018%206-6-6-6%27/%3E%3C/svg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27m9%2018%206-6-6-6%27/%3E%3C/svg%3E") center / contain no-repeat; }
+.boarding-page .pass-go.search-button { display: block !important; width: 100%; color: #fff !important; border: 1px solid transparent !important; background: linear-gradient(180deg,#2c73b9,#1e5fa7) !important; box-shadow: 0 0 22px rgba(110,170,255,.65), 0 2px 5px rgba(24,78,145,.2) !important; }
+.boarding-page .pass-go.search-button::after { content: none !important; }
 @media (max-width: 760px) { .boarding-page .pass-grid { grid-template-columns: repeat(2, minmax(0,1fr)); } .boarding-page .pass-stub { border-left: 0; border-top: 2px dashed rgba(60,110,200,.55); } }
 
+
+/* ---------- Flight session page: same sky and blue glass as the boarding pass ----------
+   The page also carries .boarding-page, which supplies the header styling. */
+.session-page .study-session-layout:not(.is-immersive) .airways-panel {
+  border: 1px solid rgba(255,255,255,.55);
+  background: radial-gradient(90% 60% at 0% 0%, rgba(255,255,255,.3), transparent 60%), linear-gradient(135deg, rgba(120,168,242,.55), rgba(62,108,205,.5) 60%, rgba(88,134,222,.5));
+  -webkit-backdrop-filter: blur(22px) saturate(160%); backdrop-filter: blur(22px) saturate(160%);
+  box-shadow: inset 0 1px 1px rgba(255,255,255,.7), 0 0 0 1px rgba(255,255,255,.12), 0 26px 34px -12px rgba(8,28,80,.4);
+}
+.session-page .globe-panel-heading h2,
+.session-page .globe-panel-heading h2 span,
+.session-page .study-session-panel h2,
+.session-page .session-route-label,
+.session-page .globe-route-caption,
+.session-page .session-status { color: #fff; text-shadow: 0 1px 10px rgba(10,35,90,.4); }
+
+/* Timer card: the boarding pass tile look */
+.session-page .study-session-panel .timer-card {
+  background: linear-gradient(160deg, rgba(255,255,255,.2), rgba(255,255,255,.07)) !important;
+  border: 1px solid rgba(255,255,255,.28) !important;
+  box-shadow: inset 0 1px 1px rgba(255,255,255,.35) !important;
+}
+.session-page .study-session-panel .timer-display,
+.session-page .study-session-panel .session-info-item,
+.session-page .study-session-panel .session-info-item strong,
+.session-page .study-session-panel .session-info-item svg { color: #fff; }
+.session-page .study-session-panel .mode-label {
+  color: #fff; border-color: rgba(255,255,255,.45) !important;
+  background: rgba(36,78,165,.4) !important;
+}
+.session-page .study-session-panel .session-info { border-top-color: rgba(255,255,255,.28); }
+
+/* Break mode keeps its green cue */
+body.session-page.mode-break .study-session-panel .timer-card { background: linear-gradient(160deg, rgba(150,240,190,.3), rgba(150,240,190,.12)) !important; }
+body.session-page.mode-break .study-session-panel .mode-label { color: #fff; background: rgba(24,110,65,.55) !important; }
+body.session-page.mode-break .study-session-panel .timer-display,
+body.session-page.mode-break .study-session-panel .session-info-item strong,
+body.session-page.mode-break .study-session-panel .session-info-item svg { color: #d8ffe8; }
+
+/* Map buttons: same as "Change flight" on the boarding pass */
+.session-page .globe-actions .glass-button {
+  color: #fff !important; background: rgba(36,78,165,.4) !important; border-color: rgba(255,255,255,.45) !important;
+}
+.session-page .globe-actions .glass-button[aria-pressed="true"] { background: rgba(54,98,190,.8) !important; }
+
+/* Start / Pause: solid enough to read on blue */
+.session-page .study-session-panel .controls .btn.is-success {
+  background: linear-gradient(118deg, rgba(214,255,232,.94), rgba(176,240,204,.9)) !important;
+}
+
+/* Fullscreen timer has no sky behind it, so it gets its own blue */
+.session-page .study-session-panel:fullscreen { background: linear-gradient(150deg,#4f7fd0,#1d3f8c); }

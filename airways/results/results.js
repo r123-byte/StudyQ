@@ -167,6 +167,18 @@
     return out;
   }
 
+  // ── Take-off pacing ───────────────────────────────────────────────
+  // The speed through the take-off is a curve, not a ramp: it starts at RELEASE_SPEED
+  // times the phase's average speed and eases down to SETTLE_SPEED times that average,
+  // BLEED deciding how gently it arrives. Speeds are multiples of the average, so the
+  // distance curve below (its integral) still covers the take-off distance exactly.
+  // Starting high is what makes a departure look quick off the runway even when the
+  // whole flight lasts hours and the cruise is a crawl.
+  const SETTLE_SPEED = 0.58;
+  const BLEED = 1.3;
+  const RELEASE_SPEED = SETTLE_SPEED + (1 - SETTLE_SPEED) * (BLEED + 1);
+  const CRUISE_JOIN = 2; // the climb ends at twice cruise speed, and the cruise eases down from there
+
   // Builds the whole flight: runway roll, climb-out, great-circle cruise, approach, landing and roll-out.
   function buildFlightPath() {
     const o = { lat: origin.lat, lng: origin.lon };
@@ -302,27 +314,41 @@
       });
     }
 
-    // Time split. The take-off gets a short, punchy slice: its length is solved so the
-    // plane finishes the climb at twice its cruise speed, then eases down into cruise
-    // during the first part of the cruise window (see distanceAt). Landing keeps its own
-    // slice, and the cruise speed follows from the time that is left, so the plane always
-    // arrives exactly when the timer ends.
+    // Time split. Take-off, cruise and landing each get a slice, and the cruise speed
+    // follows from the time that is left, so the plane always arrives exactly when the
+    // timer ends. The take-off slice is solved so the climb finishes at twice cruise
+    // speed; distanceAt then eases the cruise down from there.
+    //
+    // A departure has to read as fast even when the flight is spread over hours, so the
+    // take-off does not ramp up from a crawl: it leaves the runway at RELEASE_SPEED times
+    // the phase average and bleeds that away to SETTLE_SPEED by the top of the climb.
+    // Close to the ground it looks quick, and by cruise it is drifting almost unnoticed.
     const t3 = clamp(clamp(focusSeconds * 0.11, 150, 420) / focusSeconds, 0.001, 0.22) * focusSeconds;
     const dCruise = Math.max(1, dE - dD);
-    const t1 = clamp((1.6 * dD * (focusSeconds - t3)) / (2 * dCruise + 1.6 * dD), 20, focusSeconds * 0.18);
+    const t1 = clamp(
+      (SETTLE_SPEED * dD * (focusSeconds - t3)) / (CRUISE_JOIN * dCruise + SETTLE_SPEED * dD),
+      3, // never shorter than this, so the departure always reads as a take-off
+      focusSeconds * 0.22
+    );
     const w1 = t1 / focusSeconds;
     const w3 = t3 / focusSeconds;
     const cruiseSeconds = Math.max(1, focusSeconds - t1 - t3);
-    const s0 = clamp((1.6 * dD / t1) / (dCruise / cruiseSeconds), 1, 2);
+    // Cruise speed starts at whatever the climb handed over, so the hand-over from
+    // take-off to cruise never shows as a step in speed.
+    const s0 = clamp((SETTLE_SPEED * dD / t1) / (dCruise / cruiseSeconds), 0.75, CRUISE_JOIN);
     return { pts, cum, head, alt, altM, cruiseAltM, pitch, bank, dLift, dD, dE, dTouch, w1, w3, s0, end: cum[cum.length - 1], depRunway: dep.name, arrRunway: arr.name };
   }
 
-  // Maps timer progress (0..1) to a distance along the flight: accelerate hard on
-  // take-off, ease from take-off speed into a constant cruise speed that is fitted to
-  // the time that is left, then decelerate on landing.
+  // Maps timer progress (0..1) to a distance along the flight: quick off the runway,
+  // easing from take-off speed into a constant cruise speed that is fitted to the time
+  // that is left, then decelerating on landing.
   function distanceAt(fraction) {
     const f = clamp(fraction, 0, 1);
-    if (f <= flightPath.w1) return flightPath.dD * Math.pow(f / flightPath.w1, 1.6);
+    if (f <= flightPath.w1) {
+      const u = clamp(f / flightPath.w1, 0, 1);
+      // Integral of the take-off speed curve: fast at the start, easing into cruise.
+      return flightPath.dD * (SETTLE_SPEED * u + ((RELEASE_SPEED - SETTLE_SPEED) / (BLEED + 1)) * (1 - Math.pow(1 - u, BLEED + 1)));
+    }
     if (f >= 1 - flightPath.w3) {
       const u = clamp((f - (1 - flightPath.w3)) / flightPath.w3, 0, 1);
       return flightPath.dE + (flightPath.end - flightPath.dE) * (1 - Math.pow(1 - u, 1.6));

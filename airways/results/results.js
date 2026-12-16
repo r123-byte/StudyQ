@@ -56,6 +56,8 @@
   let mapReady = false;
   let flightPath = null;
   let planeState = null;
+  let previousPlaneDistance = null;
+  let landingSmokeShown = false;
   let currentFraction = 0;
   let fitRoute = () => {};
   let fitCam = null;
@@ -752,6 +754,18 @@
     fallback.textContent = message;
   }
 
+  function showLandingSmoke() {
+    const touchdown = stateAtDistance(flightPath.dTouch);
+    const smoke = document.createElement('div');
+    smoke.className = 'landing-smoke';
+    smoke.setAttribute('aria-hidden', 'true');
+    for (let index = 0; index < 6; index += 1) smoke.append(document.createElement('span'));
+    const marker = new mapLibs.maplibregl.Marker({ element: smoke, anchor: 'bottom' })
+      .setLngLat([touchdown.lng, touchdown.lat])
+      .addTo(map);
+    window.setTimeout(() => marker.remove(), 1850);
+  }
+
   // ── Camera, lines and animation loop ─────────────────────────────────
   // Follow easing: one shared time constant for centre AND zoom (the old version used two,
   // so the zoom chased the centre and the camera oscillated). After a short ease the camera
@@ -937,6 +951,12 @@
     currentFraction = fraction;
     setProgressLabel(fraction);
     planeState = stateAtDistance(distanceAt(fraction));
+    if (!landingSmokeShown && previousPlaneDistance !== null &&
+        previousPlaneDistance < flightPath.dTouch && planeState.dist >= flightPath.dTouch) {
+      landingSmokeShown = true;
+      showLandingSmoke();
+    }
+    previousPlaneDistance = planeState.dist;
     prefetchAhead(fraction, now);
     followCamera(fraction, planeState, dt);
     if (desiredPitch !== null && !userGesture && !pointerHeld && cameraIsFree(fraction)) {

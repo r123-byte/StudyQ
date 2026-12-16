@@ -606,7 +606,8 @@ html.immersive-lock, html.immersive-lock body { overflow: hidden; }
 }
 .immersive-hud .hud-mode { color: #1e5fa7; font-size: .7rem; font-weight: 800; letter-spacing: .16em; text-transform: uppercase; }
 .immersive-hud .hud-time {
-  color: #0f2f5c; font-size: clamp(2rem, 5vw, 3.2rem); font-variant-numeric: tabular-nums; font-weight: 800; letter-spacing: -.04em; line-height: 1;
+  color: #0f2f5c; font-size: clamp(2.4rem, 6.2vw, 4.4rem); font-variant-numeric: tabular-nums lining-nums; font-weight: 900; letter-spacing: -.055em; line-height: 1;
+  text-shadow: 0 2px 18px rgba(8,35,74,.12);
 }
 .immersive-hud .hud-play { min-height: 52px; padding: .8rem 1.6rem; }
 .immersive-hud .hud-play svg { width: 18px; height: 18px; }
@@ -682,6 +683,28 @@ html.immersive-lock, html.immersive-lock body { overflow: hidden; }
 .immersive-hud .hud-dock .hud-mode { justify-self: start; padding-left: 1.1rem; }
 .immersive-hud .hud-dock .hud-time { justify-self: center; text-align: center; }
 .immersive-hud .hud-dock .hud-play { justify-self: end; }
+
+.session-page .landing-smoke { position: relative; width: 78px; height: 54px; pointer-events: none; }
+.session-page .landing-smoke span {
+  position: absolute; bottom: 0; width: 25px; height: 19px; border-radius: 50%;
+  background: radial-gradient(ellipse at 50% 70%, rgba(245,248,250,.72), rgba(218,226,233,.48) 42%, rgba(205,216,225,0) 80%);
+  filter: blur(2px); opacity: 0;
+  animation: landingSmokePuff 1.55s cubic-bezier(.16,.7,.25,1) var(--smoke-delay,0s) both;
+}
+.session-page .landing-smoke span:nth-child(1) { left: 7px; --smoke-drift: -8px; --smoke-delay: 0s; }
+.session-page .landing-smoke span:nth-child(2) { left: 17px; --smoke-drift: -4px; --smoke-delay: .04s; }
+.session-page .landing-smoke span:nth-child(3) { left: 27px; --smoke-drift: 3px; --smoke-delay: .08s; }
+.session-page .landing-smoke span:nth-child(4) { left: 37px; --smoke-drift: 8px; --smoke-delay: .12s; }
+.session-page .landing-smoke span:nth-child(5) { left: 47px; --smoke-drift: 2px; --smoke-delay: .16s; }
+.session-page .landing-smoke span:nth-child(6) { left: 56px; --smoke-drift: -6px; --smoke-delay: .2s; }
+@keyframes landingSmokePuff {
+  0% { opacity: 0; transform: translate3d(0,2px,0) scale(.45); }
+  18% { opacity: .68; }
+  100% { opacity: 0; transform: translate3d(var(--smoke-drift),-26px,0) scale(1.55); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .session-page .landing-smoke span { animation: none; opacity: .48; }
+}
 @media (max-width: 700px) {
   .immersive-hud .hud-dock { gap: .8rem; padding: .65rem; }
   .immersive-hud .hud-dock .hud-mode { display: block; visibility: hidden; padding-left: 0; }
@@ -906,6 +929,24 @@ body.session-page.mode-break .study-session-panel .session-info-item svg { color
 .booking-page .search-button:hover,
 .session-page .study-session-panel .controls .btn.is-success:hover {
   box-shadow: inset 2px -2px 1px -1px #fff, inset -2px 2px 1px -1px #fff, inset 0 0 1px rgba(20,50,90,.4), 0 16px 30px -10px rgba(2,14,40,.8), 0 0 28px -6px rgba(110,190,255,.9) !important;
+}
+.booking-page .search-button.is-success,
+.session-page .study-session-panel .controls .btn.is-success {
+  box-shadow: inset 2px -2px 1px -1px #fff, inset -2px 2px 1px -1px #fff, inset 0 0 1px rgba(20,90,50,.4),
+    0 10px 26px -8px rgba(24,120,65,.5), 0 0 0 1px rgba(60,190,110,.22), 0 0 24px -6px rgba(90,220,140,.62) !important;
+}
+.booking-page .search-button.is-success:hover,
+.session-page .study-session-panel .controls .btn.is-success:hover {
+  box-shadow: inset 2px -2px 1px -1px #fff, inset -2px 2px 1px -1px #fff, inset 0 0 1px rgba(20,90,50,.4),
+    0 16px 30px -10px rgba(24,120,65,.62), 0 0 32px -6px rgba(90,220,140,.78) !important;
+}
+.booking-page .glass-button.is-danger {
+  box-shadow: inset 2px -2px 1px -1px #fff, inset -2px 2px 1px -1px #fff, inset 0 0 1px rgba(120,25,25,.4),
+    0 10px 26px -8px rgba(190,40,40,.52), 0 0 0 1px rgba(220,90,80,.22), 0 0 24px -6px rgba(255,110,100,.58) !important;
+}
+.booking-page .glass-button.is-danger:hover {
+  box-shadow: inset 2px -2px 1px -1px #fff, inset -2px 2px 1px -1px #fff, inset 0 0 1px rgba(120,25,25,.4),
+    0 16px 30px -10px rgba(190,40,40,.62), 0 0 32px -6px rgba(255,110,100,.76) !important;
 }
 /* The language menu drops outside its pill, so the pill must not clip it */
 .boarding-page .header-actions .language-switcher { overflow: visible; isolation: auto; }

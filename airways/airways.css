@@ -145,8 +145,10 @@ body::before { content:""; display:block !important; position:fixed !important; 
 }
 @media (prefers-reduced-motion: reduce) { .tabs::before { transition: none !important; } }
 
-.tab-panel { display: none; animation: fadeUp .5s ease both; }
+@keyframes tabPanelFade { from { opacity: 0; } to { opacity: 1; } }
+.tab-panel { display: none; animation: tabPanelFade .18s ease-out both; }
 .tab-panel.active { display: block; }
+@media (prefers-reduced-motion: reduce) { .tab-panel { animation: none; } }
 .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 
 /* Calculator's page-local glass surface, scoped to Airways' form panel. */
@@ -397,7 +399,7 @@ body.mode-break .study-session-panel .session-info { border-top-color:rgba(150,2
 .flights-panel { text-align: left; }
 .flights-heading { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: .75rem; margin-bottom: 1.25rem; }
 .flights-heading h2 { margin: 0; color: #15324e; font-size: clamp(1.4rem, 3vw, 1.9rem); font-weight: 800; letter-spacing: -.035em; }
-.flights-heading p { margin: .3rem 0 0; color: #58718a; font-size: .95rem; }
+.flights-heading p { max-width: 52ch; margin: .3rem 0 0; color: #58718a; font-size: .95rem; line-height: 1.45; }
 .flight-list { display: grid; gap: .9rem; margin: 0; padding: 0; list-style: none; }
 .flight-card {
   display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: .85rem 1.25rem; padding: 1.1rem 1.3rem;
@@ -410,7 +412,7 @@ body.mode-break .study-session-panel .session-info { border-top-color:rgba(150,2
 .flight-main { display: grid; gap: .55rem; min-width: 0; }
 .flight-route { display: flex; flex-wrap: wrap; align-items: baseline; gap: .6rem; }
 .flight-codes { color: #15324e; font-size: 1.45rem; font-weight: 800; letter-spacing: -.03em; line-height: 1.15; }
-.flight-cities { color: #58718a; font-size: .9rem; font-weight: 600; }
+.flight-cities { max-width: 28ch; color: #58718a; font-size: .9rem; font-weight: 600; line-height: 1.35; }
 .flight-meta { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .9rem; color: #4a6a86; font-size: .82rem; font-weight: 600; }
 .flight-status { display: inline-flex; align-items: center; gap: .4rem; padding: .22rem .7rem; border: 1px solid rgba(255,255,255,.96); border-radius: 999px; font-size: .74rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
 .flight-status::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
@@ -953,3 +955,14 @@ body.session-page.mode-break .study-session-panel .session-info-item svg { color
 .booking-page .airport-line .trigger-value { flex: 0 1 auto; min-width: 0; max-width: none; }
 .booking-page .airport-line .trigger-code { flex: 0 0 auto; margin-left: 0; }
 .booking-page .airport-line .trigger-code:empty { display: none; }
+
+/* Give the booking option slider more depth without changing its tint. */
+.booking-page .tabs {
+  box-shadow: inset 2px -2px 1px -1px rgba(255,255,255,.92), inset -2px 2px 1px -1px rgba(255,255,255,.82),
+    inset 0 0 20px rgba(190,225,255,.12), 0 30px 44px -22px rgba(8,28,80,.72),
+    0 0 0 1px rgba(255,255,255,.18) !important;
+}
+.booking-page .tabs::before {
+  box-shadow: inset 1px 1px 1px rgba(255,255,255,.55), inset -1px -2px 4px rgba(8,28,80,.16),
+    0 9px 16px -8px rgba(8,28,80,.42), 0 0 0 1px rgba(255,255,255,.22) !important;
+}

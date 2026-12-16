@@ -302,14 +302,13 @@
       });
     }
 
-    // Time split. The take-off gets a short, punchy slice: its length is solved so the
-    // plane finishes the climb at twice its cruise speed, then eases down into cruise
-    // during the first part of the cruise window (see distanceAt). Landing keeps its own
-    // slice, and the cruise speed follows from the time that is left, so the plane always
-    // arrives exactly when the timer ends.
+    // Time split. Take-off gets a short, punchy slice capped at 90 seconds, then eases
+    // into cruise during the first part of the cruise window (see distanceAt). Landing
+    // keeps its own slice, and cruise speed fits the remaining time so the plane arrives
+    // exactly when the timer ends.
     const t3 = clamp(clamp(focusSeconds * 0.11, 150, 420) / focusSeconds, 0.001, 0.22) * focusSeconds;
     const dCruise = Math.max(1, dE - dD);
-    const t1 = clamp((1.6 * dD * (focusSeconds - t3)) / (2 * dCruise + 1.6 * dD), 20, focusSeconds * 0.18);
+    const t1 = clamp((1.6 * dD * (focusSeconds - t3)) / (2 * dCruise + 1.6 * dD), 20, Math.min(90, focusSeconds * 0.18));
     const w1 = t1 / focusSeconds;
     const w3 = t3 / focusSeconds;
     const cruiseSeconds = Math.max(1, focusSeconds - t1 - t3);

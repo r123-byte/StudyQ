@@ -1,3 +1,4 @@
+javascript
 (() => {
   const data = window.StudyQAirways;
   const query = new URLSearchParams(location.search);
@@ -68,3 +69,4 @@
   $('pass-go').href = `../results/?${goParams}`;
   $('pass-wrap').hidden = false;
 })();
+

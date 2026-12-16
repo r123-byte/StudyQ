@@ -1174,9 +1174,9 @@
   window.addEventListener('pagehide', persistNow);
   document.addEventListener('visibilitychange', () => { if (document.hidden) persistNow(); });
 
-  // ── Immersive fullscreen map and timer ───────────────────────────────
-  // The existing map and timer panels expand into a side-by-side layout, with a fixed-position fallback on browsers
-  // that cannot use the Fullscreen API (e.g. iPhone Safari).
+  // ── Immersive fullscreen map ─────────────────────────────────────────
+  // The whole map panel goes fullscreen (real Fullscreen API, with a fixed-position fallback for browsers that
+  // cannot, e.g. iPhone Safari). The page UI is replaced by a slim glass HUD that fades away while the flight runs.
   function setupImmersive() {
     const layout = document.querySelector('.study-session-layout');
     const actions = document.querySelector('.globe-actions');
@@ -1230,9 +1230,14 @@
     observer.observe(cameraToggle, { attributes: true, childList: true, characterData: true, subtree: true });
     onProgress = pct => { q('pct').textContent = `${pct}% along route`; q('fill').style.width = `${pct}%`; };
 
+    // Auto-hide: while a flight is running the HUD fades to just the clock after a few quiet seconds.
+    let idleTimer;
     function wake() {
       layout.classList.remove('hud-idle');
+      window.clearTimeout(idleTimer);
+      if (layout.classList.contains('is-immersive') && interval) idleTimer = window.setTimeout(() => layout.classList.add('hud-idle'), 3500);
     }
+    ['pointermove', 'pointerdown', 'keydown', 'wheel', 'touchstart'].forEach(type => layout.addEventListener(type, wake, { passive: true }));
 
     let usingFallback = false;
     const resizeSoon = () => {
@@ -1261,6 +1266,7 @@
     function exit() {
       layout.classList.remove('is-immersive', 'hud-idle');
       document.documentElement.classList.remove('immersive-lock');
+      window.clearTimeout(idleTimer);
       button.setAttribute('aria-pressed', 'false');
       button.firstElementChild.textContent = 'Fullscreen map';
       const active = document.fullscreenElement || document.webkitFullscreenElement;

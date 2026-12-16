@@ -1008,3 +1008,10 @@ body.session-page.mode-break .study-session-panel .session-info-item svg { color
   box-shadow: inset 1px 1px 1px rgba(255,255,255,.55), inset -1px -2px 4px rgba(8,28,80,.16),
     0 9px 16px -8px rgba(8,28,80,.42), 0 0 0 1px rgba(255,255,255,.22) !important;
 }
+
+.session-page .page,
+.session-page .study-session-layout:not(.is-immersive) .airways-panel,
+.session-page .study-session-panel .timer-card {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}

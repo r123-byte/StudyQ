@@ -1,4 +1,3 @@
-css
 /* Airways reuses the Grade Calculator's glass materials for its focus experience. */
 @keyframes headlineRise {
   0% { opacity: 0; transform: translateY(30px) scale(.98); filter: blur(5px); }
@@ -706,7 +705,7 @@ html.immersive-lock, html.immersive-lock body { overflow: hidden; }
 .boarding-page .pass-actions .ghost-button { display: inline-flex; align-items: center; gap: .65rem; padding: .95rem 1.7rem; border-radius: 999px; color: #fff; font-weight: 700; text-decoration: none;
   background: rgba(36,78,165,.4); border: 1px solid rgba(255,255,255,.45); -webkit-backdrop-filter: blur(14px) saturate(150%); backdrop-filter: blur(14px) saturate(150%);
   box-shadow: inset 0 1px 1px rgba(255,255,255,.45), 0 10px 26px -10px rgba(8,30,80,.6); }
-.boarding-page .pass-actions .ghost-button::before { content: ""; position: static; inset: auto; width: 22px; height: 22px; flex: 0 0 22px; background: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27white%27%20stroke-width%3D%272.2%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27m17%202%204%204-4%204%27/%3E%3Cpath%20d%3D%27M3%2011v-1a4%204%200%200%201%204-4h14%27/%3E%3Cpath%20d%3D%27m7%2022-4-4%204-4%27/%3E%3Cpath%20d%3D%27M21%2013v1a4%204%200%200%201-4%204H3%27/%3E%3C/svg%3E") center / contain no-repeat; }
+.boarding-page .pass-actions .ghost-button svg { width: 22px; height: 22px; flex: 0 0 22px; }
 .boarding-page .pass-actions .ghost-button:hover { background: rgba(54,98,190,.5); }
 
 /* ---------- Boarding pass: blue glass, white text, icon tiles ---------- */
@@ -742,3 +741,4 @@ html.immersive-lock, html.immersive-lock body { overflow: hidden; }
   background: linear-gradient(180deg, #a5ceff, #5f9df6) !important; box-shadow: 0 0 22px rgba(110,170,255,.85), inset 0 1px 1px rgba(255,255,255,.8) !important; }
 .boarding-page .pass-go.search-button::after { content: ""; width: 18px; height: 18px; background: currentColor; -webkit-mask: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27m9%2018%206-6-6-6%27/%3E%3C/svg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27m9%2018%206-6-6-6%27/%3E%3C/svg%3E") center / contain no-repeat; }
 @media (max-width: 760px) { .boarding-page .pass-grid { grid-template-columns: repeat(2, minmax(0,1fr)); } .boarding-page .pass-stub { border-left: 0; border-top: 2px dashed rgba(60,110,200,.55); } }
+

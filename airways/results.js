@@ -1,4 +1,3 @@
-javascript
 (() => {
   // ── Map configuration ────────────────────────────────────────────────
   // Create a free key at https://cloud.maptiler.com/account/keys/ and restrict it
@@ -1303,3 +1302,4 @@ javascript
   fullscreenButton.setAttribute('aria-label', 'Fullscreen flight');
   fullscreenButton.addEventListener('click', () => toggleImmersive());
 })();
+

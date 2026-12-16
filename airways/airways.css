@@ -530,27 +530,34 @@ body.mode-break .study-session-panel .session-info { border-top-color:rgba(150,2
   box-shadow: inset 2px -2px 1px -1px #fff, inset -2px 2px 1px -1px #fff, 0 18px 32px -12px rgba(24,120,65,.55), 0 0 34px -8px rgba(90,220,140,.7) !important;
 }
 
-/* ── Immersive fullscreen map ──────────────────────────────────────────
-   The whole map panel goes fullscreen; the page UI is swapped for a slim liquid-glass HUD (built in results.js).
-   The HUD buttons are real .glass-button / .search-button elements, so they match the rest of the page exactly. */
+/* ── Immersive fullscreen map and timer panels ───────────────────────── */
 .immersive-hud { display: none; }
 html.immersive-lock, html.immersive-lock body { overflow: hidden; }
 .study-session-layout.is-immersive {
-  position: fixed; inset: 0; z-index: 2147483000; display: block; width: 100%; max-width: none; height: 100%; margin: 0; padding: 0;
-  overflow: hidden; background: #04122a; -webkit-user-select: none; user-select: none;
+  position: fixed; inset: 0; z-index: 2147483000; display: grid; grid-template-columns: minmax(0,2fr) minmax(280px,1fr); gap: 1.2rem;
+  width: 100%; max-width: none; height: 100%; margin: 0; padding: 1.5rem;
+  overflow: hidden; background: transparent; -webkit-user-select: none; user-select: none;
 }
-.study-session-layout.is-immersive > .study-session-panel,
-.study-session-layout.is-immersive .globe-panel-heading,
-.study-session-layout.is-immersive .globe-route-caption { display: none !important; }
 .study-session-layout.is-immersive .globe-panel {
-  position: absolute; inset: 0; padding: 0; overflow: hidden; border: 0; border-radius: 0; background: none; box-shadow: none;
-  -webkit-backdrop-filter: none; backdrop-filter: none;
+  position: relative; inset: auto; display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 1.2rem; overflow: hidden;
 }
-.study-session-layout.is-immersive .globe-stage { position: absolute; inset: 0; height: 100%; border: 0; border-radius: 0; touch-action: none; }
+.study-session-layout.is-immersive .globe-stage {
+  position: relative; inset: auto; flex: 1 1 auto; min-height: 0; height: auto;
+  border: 1px solid rgba(154,194,228,.18); border-radius: 1.35rem; touch-action: none;
+}
+.study-session-layout.is-immersive > .study-session-panel { min-height: 0; overflow-y: auto; }
 
 .study-session-layout.is-immersive .immersive-hud {
-  position: absolute; inset: 0; z-index: 20; display: block; color: #123c70; pointer-events: none;
+  display: none !important;
+  position: absolute; inset: 0; z-index: 20; color: #123c70; pointer-events: none;
   font-family: 'Sofia Pro', system-ui, sans-serif;
+}
+@media (max-width: 760px) {
+  .study-session-layout.is-immersive {
+    grid-template-columns: minmax(0,1fr); grid-template-rows: auto auto; gap: .75rem; padding: .75rem; overflow: auto;
+  }
+  .study-session-layout.is-immersive .globe-panel { min-height: clamp(280px,50vh,430px); }
+  .study-session-layout.is-immersive .globe-stage { flex: none; height: clamp(220px,38vh,330px); }
 }
 .immersive-hud .hud-vignette {
   position: absolute; inset: 0;
@@ -768,7 +775,7 @@ html.immersive-lock, html.immersive-lock body { overflow: hidden; }
 
 /* ---------- Flight session page: same sky and blue glass as the boarding pass ----------
    The page also carries .boarding-page, which supplies the header styling. */
-.session-page .study-session-layout:not(.is-immersive) .airways-panel {
+.session-page .study-session-layout .airways-panel {
   border: 1px solid rgba(255,255,255,.55);
   background: radial-gradient(90% 60% at 0% 0%, rgba(255,255,255,.3), transparent 60%), linear-gradient(135deg, rgba(120,168,242,.55), rgba(62,108,205,.5) 60%, rgba(88,134,222,.5));
   -webkit-backdrop-filter: blur(22px) saturate(160%); backdrop-filter: blur(22px) saturate(160%);
@@ -972,7 +979,7 @@ body.session-page.mode-break .study-session-panel .session-info-item svg { color
   -webkit-backdrop-filter: blur(24px) saturate(200%) contrast(108%); backdrop-filter: blur(24px) saturate(200%) contrast(108%);
   box-shadow: inset 2px -2px 1px -1px rgba(255,255,255,.9), inset -2px 2px 1px -1px rgba(255,255,255,.85), inset 0 0 22px rgba(190,225,255,.25), 0 26px 40px -16px rgba(8,28,80,.5) !important;
 }
-.session-page .study-session-layout:not(.is-immersive) .airways-panel::before,
+.session-page .study-session-layout .airways-panel::before,
 .booking-page .airways-panel::before,
 .boarding-page .boarding-pass::before {
   content: ""; position: absolute; z-index: -1; inset: 1px; border-radius: inherit; pointer-events: none;

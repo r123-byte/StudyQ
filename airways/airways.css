@@ -1061,3 +1061,35 @@ body.session-page .top-bar { margin-bottom:1.25rem !important; padding-bottom:1r
 @media (max-width:700px) {
   .immersive-hud .hud-top-right { top:calc(max(1.1rem, env(safe-area-inset-top)) + 7rem); bottom:auto; right:50%; transform:translateX(50%); white-space:nowrap; }
 }
+
+/* HUD v3: progress ring, glow, cinematic grade */
+.immersive-hud .hud-dock.hud-glass { --p:0; bottom:3vh !important; padding-top:calc(var(--w) * .14) !important; }
+.immersive-hud .hud-dock.hud-glass::before {
+  inset:16px 16px auto 16px; height:calc(var(--w) - 32px); border:0;
+  background:conic-gradient(from 258deg, #bfe6ff 0 calc(var(--p) * 204deg), rgba(255,255,255,.28) 0 204deg, transparent 0) !important;
+  -webkit-mask:radial-gradient(closest-side, transparent calc(100% - 4px), #000 calc(100% - 3px)); mask:radial-gradient(closest-side, transparent calc(100% - 4px), #000 calc(100% - 3px));
+}
+/* Glowing head that travels along the ring */
+.immersive-hud .hud-dock.hud-glass::after {
+  content:"" !important; position:absolute; top:0; left:0; width:var(--w); height:var(--w); inset:0 auto auto 0; border:0; box-shadow:none; pointer-events:none;
+  background:radial-gradient(circle at 50% 18px, #fff 0 4px, rgba(140,210,255,.75) 6px, rgba(90,170,255,.25) 11px, transparent 17px);
+  transform:rotate(calc(-102deg + var(--p) * 204deg)); transition:transform .6s linear;
+}
+.immersive-hud .hud-dock .hud-time {
+  text-shadow:0 0 14px rgba(215,238,255,.55), 0 0 42px rgba(110,185,255,.45), 0 4px 30px rgba(0,0,0,.6) !important;
+}
+.immersive-hud .hud-dock .hud-play { margin-top:0; position:relative; top:-.2rem; }
+.immersive-hud .hud-progress { display:none; }
+
+/* Letterbox bars and a film-like grade on the map */
+.immersive-hud .hud-vignette::before, .immersive-hud .hud-vignette::after { content:""; position:absolute; left:0; right:0; height:3.5vh; background:#000; }
+.immersive-hud .hud-vignette::before { top:0; }
+.immersive-hud .hud-vignette::after { bottom:0; }
+.immersive-hud .hud-top-left, .immersive-hud .hud-top-right { margin-top:3.5vh; }
+.study-session-layout.is-immersive .maplibregl-canvas { filter:saturate(.82) contrast(1.14) brightness(.88); }
+.study-session-layout.is-immersive .hud-dock { animation:hudReveal 1.4s cubic-bezier(.2,.7,.2,1) backwards !important; }
+@keyframes hudReveal { from { opacity:0; filter:blur(10px); } }
+@media (prefers-reduced-motion:reduce) {
+  .study-session-layout.is-immersive .hud-dock { animation:none !important; }
+  .immersive-hud .hud-dock.hud-glass::after { transition:none; }
+}

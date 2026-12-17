@@ -1019,32 +1019,45 @@ body.session-page.mode-break .study-session-panel .session-info-item svg { color
 body.session-page .page { padding-top:1.25rem !important; }
 body.session-page .top-bar { margin-bottom:1.25rem !important; padding-bottom:1rem !important; }
 
-/* HUD: cinematic timer. No glass pill, just huge digits over a darkened lower frame. */
+/* HUD: cinematic timer. A thin arc, light numerals, kept low so the map stays visible. */
 .immersive-hud .hud-vignette {
-  background: radial-gradient(130% 100% at 50% 40%, transparent 55%, rgba(2,8,20,.55) 100%),
-              linear-gradient(to bottom, rgba(2,8,20,.5), transparent 18%, transparent 52%, rgba(2,8,20,.6) 78%, rgba(2,8,20,.92));
+  background: radial-gradient(130% 100% at 50% 40%, transparent 60%, rgba(2,8,20,.45) 100%),
+              linear-gradient(to bottom, rgba(2,8,20,.4), transparent 14%, transparent 58%, rgba(2,8,20,.45) 76%, rgba(2,8,20,.88));
 }
 .immersive-hud .hud-dock.hud-glass {
-  left:0; right:0; bottom:max(1.6rem, env(safe-area-inset-bottom)); transform:none;
-  display:flex; flex-direction:column; align-items:center; gap:.7rem; padding:0;
-  overflow:visible; border:0; border-radius:0; background:none; box-shadow:none;
-  -webkit-backdrop-filter:none; backdrop-filter:none; text-shadow:none; pointer-events:none;
+  --w: min(30rem, 90vw, 58vh);
+  position:absolute; left:50% !important; right:auto !important; bottom:0 !important; transform:translateX(-50%) !important;
+  width:var(--w) !important; height:calc(var(--w) * .6); box-sizing:border-box;
+  display:flex !important; flex-direction:column; align-items:center; justify-content:flex-start;
+  gap:0; padding:calc(var(--w) * .15) 0 0 !important; overflow:hidden;
+  color:#fff !important; border:0 !important; border-radius:0 !important; background:none !important; box-shadow:none !important;
+  -webkit-backdrop-filter:none !important; backdrop-filter:none !important; animation:none !important; pointer-events:none;
 }
-.immersive-hud .hud-dock.hud-glass::before, .immersive-hud .hud-dock.hud-glass::after { content:none; }
-.immersive-hud .hud-dock .hud-mode { color:#cfe8ff; font-size:1rem; letter-spacing:.5em; margin-right:-.5em; text-shadow:0 2px 12px rgba(0,0,0,.6); }
+/* The arc */
+.immersive-hud .hud-dock.hud-glass::before {
+  content:"" !important; position:absolute; inset:2px 2px auto 2px; height:calc(var(--w) - 4px); z-index:0;
+  border:1.5px solid rgba(255,255,255,.7); border-radius:50%; background:none !important; opacity:1; box-shadow:none !important;
+  -webkit-mask-image:linear-gradient(#000 30%, transparent 58%); mask-image:linear-gradient(#000 30%, transparent 58%);
+}
+.immersive-hud .hud-dock.hud-glass::after { content:none !important; }
 .immersive-hud .hud-dock .hud-time {
-  color:#fff; font-size:clamp(5rem, min(19vw, 27vh), 17rem); font-weight:900; line-height:.85; letter-spacing:-.045em;
-  text-shadow:0 0 34px rgba(130,200,255,.5), 0 0 110px rgba(70,150,255,.35), 0 10px 40px rgba(0,0,0,.55);
-  transform-origin:50% 100%; transition:transform 1.2s cubic-bezier(.2,.7,.2,1);
+  order:1; color:#fff !important; font-size:calc(var(--w) * .24); font-weight:400; line-height:1; letter-spacing:-.01em;
+  text-shadow:0 2px 24px rgba(0,0,0,.55) !important;
 }
-.immersive-hud .hud-dock .hud-play { pointer-events:auto; margin-top:.5rem; }
+.immersive-hud .hud-dock .hud-mode {
+  order:2; display:block; margin:.15em 0 0; color:#fff !important; font-size:calc(var(--w) * .065); font-weight:500;
+  letter-spacing:0; text-transform:none; text-shadow:0 1px 12px rgba(0,0,0,.6) !important;
+}
+.immersive-hud .hud-dock .hud-play {
+  order:3; pointer-events:auto; min-height:0 !important; margin-top:calc(var(--w) * .03); padding:.4rem 1.6rem !important;
+  color:#fff !important; font-size:.95rem; border:1.5px solid rgba(255,255,255,.8) !important; border-radius:999px !important;
+  background:rgba(255,255,255,.08) !important; box-shadow:none !important; text-shadow:none !important;
+}
+.immersive-hud .hud-dock .hud-play:hover { background:rgba(255,255,255,.22) !important; }
+.immersive-hud .hud-dock .hud-play::before, .immersive-hud .hud-dock .hud-play::after { content:none !important; }
+.immersive-hud .hud-dock .hud-play svg { display:none; }
 .study-session-layout.hud-idle .hud-dock .hud-play { pointer-events:none; }
-/* While flying and idle, the clock settles into the frame and grows slightly. */
-.study-session-layout.hud-idle .hud-dock .hud-time { transform:translateY(2.2rem) scale(1.08); }
 
 @media (max-width:700px) {
   .immersive-hud .hud-top-right { top:calc(max(1.1rem, env(safe-area-inset-top)) + 7rem); bottom:auto; right:50%; transform:translateX(50%); white-space:nowrap; }
-}
-@media (prefers-reduced-motion:reduce) {
-  .immersive-hud .hud-dock .hud-time { transition:none; }
 }

@@ -172,6 +172,7 @@
                 <button type="button" class="menu-option" role="option" data-value="5" aria-selected="true"><span>5 min breaks</span><span class="check" aria-hidden="true">✓</span></button>
                 <button type="button" class="menu-option" role="option" data-value="10" aria-selected="false"><span>10 min breaks</span><span class="check" aria-hidden="true">✓</span></button>
                 <button type="button" class="menu-option" role="option" data-value="15" aria-selected="false"><span>15 min breaks</span><span class="check" aria-hidden="true">✓</span></button>
+                <button type="button" class="menu-option" role="option" data-value="custom" aria-selected="false"><span>Custom time</span><span class="check" aria-hidden="true">✓</span></button>
               </div>
             </div>
 
@@ -184,6 +185,14 @@
               <span class="custom-duration-field"><input id="custom-hours" type="number" min="0" max="24" step="1" inputmode="numeric" placeholder="1" aria-label="Custom hours"><span>h</span></span>
               <span class="custom-duration-field"><input id="custom-minutes" type="number" min="0" max="59" step="1" inputmode="numeric" placeholder="30" aria-label="Custom minutes"><span>min</span></span>
               <span class="custom-duration-hint">Pick anything between 5 minutes and 24 hours.</span>
+            </div>
+          </div>
+
+          <div class="custom-duration" id="custom-break" hidden>
+            <label class="custom-duration-label" for="custom-break-minutes">Your own break time</label>
+            <div class="custom-duration-fields">
+              <span class="custom-duration-field"><input id="custom-break-minutes" type="number" min="1" max="90" step="1" inputmode="numeric" placeholder="8" aria-label="Custom break minutes"><span>min</span></span>
+              <span class="custom-duration-hint">On flights longer than 20 minutes, this break starts after every 20 minutes of focus.</span>
             </div>
           </div>
 
@@ -234,8 +243,19 @@
       origin:selectedAirport('origin'), destination:selectedAirport('destination'),
       duration:selectedOption('duration','60'),
       customMinutes:null,
-      breaks:['off','5','10','15'].includes(query.get('breaks'))?query.get('breaks'):'5'
+      breaks:'5',
+      customBreak:null
     };
+    {
+      const rawBreaks=query.get('breaks');
+      const parsedBreaks=window.StudyQAirways.normalizeBreaks(rawBreaks);
+      if(rawBreaks&&!['off','5','10','15'].includes(parsedBreaks)){
+        state.breaks='custom';
+        state.customBreak=Number(parsedBreaks);
+      } else if(rawBreaks&&['off','5','10','15'].includes(parsedBreaks)){
+        state.breaks=parsedBreaks;
+      }
+    }
     if(state.origin===state.destination) state.destination=null;
     if(/^\d+$/.test(query.get('duration')||'')){
       const minutes=Number(query.get('duration'));
@@ -305,6 +325,23 @@
       });
     });
 
+    const customBreakBox=document.getElementById('custom-break');
+    const customBreakInput=document.getElementById('custom-break-minutes');
+    function syncCustomBreak(focusEditor){
+      const custom=state.breaks==='custom';
+      customBreakBox.hidden=!custom;
+      if(!custom)return;
+      if(state.customBreak&&!customBreakInput.value) customBreakInput.value=String(state.customBreak);
+      const minutes=Math.floor(Number(customBreakInput.value)||0);
+      const widget=document.querySelector('[data-select="breaks"]');
+      widget.querySelector('.selected-value').textContent=minutes?`Custom · ${minutes} min`:'Custom time';
+      if(focusEditor)focusElement(customBreakInput);
+    }
+    customBreakInput.addEventListener('input',()=>{
+      if(Number(customBreakInput.value)<0) customBreakInput.value='0';
+      syncCustomBreak(false);
+    });
+
     widgets.forEach(widget=>{
       const key=widget.dataset.select;
       const menu=widget.querySelector('.glass-menu');
@@ -339,6 +376,7 @@
           const b=e.target.closest('[role=option]');if(!b)return;
           choose(widget,b.dataset.value,b.querySelector('span').textContent.trim());
           if(key==='duration')syncCustomDuration(true);
+          if(key==='breaks')syncCustomBreak(true);
           close(widget);focusElement(trigger);
         });
       }
@@ -361,8 +399,12 @@
     ['duration','breaks'].forEach(key=>{
       const widget=document.querySelector(`[data-select="${key}"]`);
       if(key==='breaks'){
-        const labels={off:'No breaks',5:'5 min breaks',10:'10 min breaks',15:'15 min breaks'};
-        choose(widget,state.breaks,labels[state.breaks]);
+        if(state.breaks==='custom'){
+          choose(widget,'custom','Custom time');
+          syncCustomBreak(false);
+          return;
+        }
+        choose(widget,state.breaks,window.StudyQAirways.breakLabel(state.breaks));
         return;
       }
       if(state[key]==='custom'){
@@ -504,9 +546,12 @@
         state.duration='60';
         state.customMinutes=null;
         state.breaks='5';
+        state.customBreak=null;
         customBox.hidden=true;
+        customBreakBox.hidden=true;
         customHours.value='';
         customMinutesInput.value='';
+        customBreakInput.value='';
 
         [['origin','From'],['destination','To']].forEach(([k,label])=>{
           const w=document.querySelector(`[data-select="${k}"]`);
@@ -558,11 +603,23 @@
         }
         durationParam=String(total);
       }
+      let breaksParam=state.breaks;
+      if(breaksParam==='custom'){
+        const minutes=Math.floor(Number(customBreakInput.value)||0);
+        if(minutes<1||minutes>90){
+          status.dataset.state='error';
+          status.textContent='Pick a custom break between 1 and 90 minutes.';
+          customBreakBox.hidden=false;
+          focusElement(customBreakInput);
+          return;
+        }
+        breaksParam=String(minutes);
+      }
       const params=new URLSearchParams({
         origin:state.origin,
         destination:state.destination,
         duration:durationParam,
-        breaks:state.breaks
+        breaks:breaksParam
       });
       location.assign(`boarding/?${params}`);
     });
@@ -647,7 +704,8 @@
     const icon=path=>{const s=document.createElementNS('http://www.w3.org/2000/svg','svg');s.setAttribute('viewBox','0 0 24 24');s.setAttribute('fill','none');s.setAttribute('stroke','currentColor');s.setAttribute('stroke-linecap','round');s.setAttribute('stroke-linejoin','round');s.setAttribute('aria-hidden','true');s.innerHTML=path;return s;};
     const flightUrl=(flight,resume)=>{
       const params=new URLSearchParams({origin:flight.origin,destination:flight.destination,duration:flight.duration});
-      if(['off','5','10','15'].includes(flight.breaks)&&flight.breaks!==undefined) params.set('breaks',flight.breaks);
+      const breaks=data.normalizeBreaks(flight.breaks);
+      if(flight.breaks!==undefined&&breaks!=='5') params.set('breaks',breaks);
       if(resume)params.set('flight',flight.id);
       return `${resume?'results':'boarding'}/?${params}`;
     };

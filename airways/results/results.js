@@ -23,7 +23,8 @@
   const standardDuration = data.options.duration.find(([value]) => value === durationValue);
   const customMinutes = !standardDuration && /^\d+$/.test(durationValue || '') ? Number(durationValue) : null;
   const duration = standardDuration || (customMinutes !== null ? [durationValue, `Custom · ${data.formatMinutes(customMinutes)}`] : null);
-  const breakValue = ['off','5','10','15'].includes(query.get('breaks')) ? query.get('breaks') : '5';
+  const breakValue = data.normalizeBreaks(query.get('breaks'));
+  const FOCUS_BLOCK_SECONDS = 20 * 60;
   const backLink = document.getElementById('back-to-search');
   const clock = document.getElementById('session-time');
   const status = document.getElementById('session-status');
@@ -43,9 +44,9 @@
   let totalSeconds = 60 * 60;
   let focusSeconds = totalSeconds;
   let focusElapsed = 0;
-  let focusMin = focusSeconds / 60;
   let shortBreakMin = breakValue === 'off' ? 0 : Number(breakValue);
-  let longBreakMin = breakValue === 'off' ? 0 : Number(breakValue) * 3;
+  let longBreakMin = breakValue === 'off' ? 0 : Math.min(90, Number(breakValue) * 3);
+  let breakNotice = null;
   let cycleLength = 4;
   let completedFocusSessions = 0;
   let mode = 'focus';
@@ -409,12 +410,41 @@
     currentTime.textContent = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
     const running = Boolean(interval);
     playText.textContent = running ? 'Pause' : remainingSeconds < totalSeconds ? 'Resume' : 'Start';
+    if (breakNotice && !breakNotice.hidden) {
+      breakNotice.querySelector('[data-break="time"]').textContent = timeText;
+      breakNotice.querySelector('[data-break="mode"]').textContent = modeText.textContent;
+      breakNotice.querySelector('[data-break="go"]').textContent = running ? 'Pause' : remainingSeconds < totalSeconds ? 'Resume break' : 'Start break';
+    }
     playIcon.innerHTML = running
       ? '<rect x="6" y="4" width="4" height="16"></rect><rect x="14" y="4" width="4" height="16"></rect>'
       : '<polygon points="6 4 20 12 6 20 6 4"></polygon>';
   }
+  // Breaks are inserted only on flights longer than 20 minutes, after every 20 minutes of focus.
+  function breaksActive() {
+    return shortBreakMin > 0 && focusSeconds > FOCUS_BLOCK_SECONDS;
+  }
+  function parkedOnBreak() {
+    return breaksActive() && focusElapsed > 0 && focusElapsed < focusSeconds && focusElapsed % FOCUS_BLOCK_SECONDS === 0;
+  }
   function phaseDuration() {
-    return mode === 'focus' ? focusMin * 60 : (mode === 'longBreak' ? longBreakMin : shortBreakMin) * 60;
+    if (mode !== 'focus') return (mode === 'longBreak' ? longBreakMin : shortBreakMin) * 60;
+    const left = Math.max(0, focusSeconds - focusElapsed);
+    if (!breaksActive()) return left;
+    const into = focusElapsed % FOCUS_BLOCK_SECONDS;
+    const leftInBlock = into === 0 ? FOCUS_BLOCK_SECONDS : FOCUS_BLOCK_SECONDS - into;
+    return Math.min(leftInBlock, left);
+  }
+  function showBreakNotice() {
+    if (!breakNotice || mode === 'focus') return;
+    const minutes = mode === 'longBreak' ? longBreakMin : shortBreakMin;
+    breakNotice.querySelector('[data-break="title"]').textContent = mode === 'longBreak' ? 'Time for a longer break' : 'Time for a break';
+    breakNotice.querySelector('[data-break="note"]').textContent = `Focus block complete. The flight holds for ${minutes} minute${minutes === 1 ? '' : 's'} while you rest.`;
+    breakNotice.hidden = false;
+    setClock();
+    breakNotice.querySelector('[data-break="go"]').focus({ preventScroll: true });
+  }
+  function hideBreakNotice() {
+    if (breakNotice) breakNotice.hidden = true;
   }
   function setMode(nextMode) {
     mode = nextMode;
@@ -434,18 +464,22 @@
       if (mode === 'focus') {
         focusElapsed = Math.min(focusSeconds, focusElapsed + totalSeconds);
         completedFocusSessions += 1;
-        if (breakValue === 'off') {
-          setMode('focus');
+        if (!breaksActive() || focusElapsed >= focusSeconds) {
           focusElapsed = focusSeconds;
+          setMode('focus');
+          hideBreakNotice();
           status.textContent = 'Study session complete. The simulated route has reached its destination.';
         } else {
           setMode(completedFocusSessions % cycleLength === 0 ? 'longBreak' : 'shortBreak');
           status.textContent = 'Focus block complete. Take a break before the next one.';
+          showBreakNotice();
         }
       } else {
+        hideBreakNotice();
         setMode('focus');
         if (focusElapsed >= focusSeconds) {
-          focusElapsed = 0;
+          focusElapsed = focusSeconds;
+          setMode('focus');
           status.textContent = 'Study session complete. The simulated route has reached its destination.';
         } else {
           status.textContent = 'Break complete. Start the next focus block when you are ready.';
@@ -1183,13 +1217,16 @@
   // progress shown on the previous-flights tab even if the estimate changed in the meantime.
   if (resumable && savedFlight.total > 0) totalSeconds = savedFlight.total;
   focusSeconds = totalSeconds;
-  focusMin = focusSeconds / 60;
-  remainingSeconds = totalSeconds;
+  focusElapsed = 0;
   if (resumable) {
     flightId = savedFlight.id;
-    remainingSeconds = Math.max(1, totalSeconds - Math.min(totalSeconds - 1, savedFlight.elapsed || 0));
+    focusElapsed = Math.min(Math.max(0, savedFlight.elapsed || 0), Math.max(0, focusSeconds - 1));
+    completedFocusSessions = breaksActive() ? Math.floor(focusElapsed / FOCUS_BLOCK_SECONDS) : 0;
     status.textContent = 'Welcome back. Your flight is paused where you left it.';
+  } else if (breaksActive()) {
+    status.textContent = `Breaks of ${shortBreakMin} min start every 20 minutes of focus.`;
   }
+  setMode(parkedOnBreak() ? (completedFocusSessions % cycleLength === 0 ? 'longBreak' : 'shortBreak') : 'focus');
   setClock();
   initMap();
 
@@ -1337,7 +1374,49 @@
   }
   setupImmersive();
 
+  // Same session panel as the page, shown over the normal layout and inside the fullscreen map.
+  function setupBreakNotice() {
+    const layout = document.querySelector('.study-session-layout');
+    if (!layout) return;
+    const notice = document.createElement('div');
+    notice.className = 'break-notice';
+    notice.hidden = true;
+    notice.setAttribute('role', 'dialog');
+    notice.setAttribute('aria-modal', 'true');
+    notice.setAttribute('aria-labelledby', 'break-notice-title');
+    notice.innerHTML = `
+      <div class="airways-panel study-session-panel">
+        <h2 id="break-notice-title" data-break="title">Time for a break</h2>
+        <p class="session-route-label" data-break="note">Focus block complete. The flight holds while you rest.</p>
+        <div class="timer-card">
+          <div class="mode-label"><span data-break="mode">Short break</span></div>
+          <div class="timer-display" data-break="time">05:00</div>
+        </div>
+        <div class="controls">
+          <button class="btn btn-primary" type="button" data-break="go">Start break</button>
+          <button class="btn btn-skip" type="button" data-break="skip">Skip break</button>
+        </div>
+      </div>`;
+    layout.append(notice);
+    breakNotice = notice;
+    notice.querySelector('[data-break="go"]').addEventListener('click', () => toggle.click());
+    notice.querySelector('[data-break="skip"]').addEventListener('click', () => {
+      if (mode === 'focus') return;
+      stopTimer();
+      hideBreakNotice();
+      setMode('focus');
+      status.textContent = 'Break skipped. Start the next focus block when you are ready.';
+      setClock();
+    });
+    if (mode !== 'focus') showBreakNotice();
+  }
+  setupBreakNotice();
+
   toggle.addEventListener('click', () => {
+    if (mode === 'focus' && focusElapsed >= focusSeconds && remainingSeconds === 0) {
+      status.textContent = 'Study session complete. The simulated route has reached its destination.';
+      return;
+    }
     if (interval) {
       remainingSeconds = Math.max(0, Math.ceil((endAt - Date.now()) / 1000));
       stopTimer();

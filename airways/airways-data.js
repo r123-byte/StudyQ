@@ -15,6 +15,22 @@
     const m = minutes % 60;
     return h ? (m ? `${h} h ${m} min` : `${h} h`) : `${m} min`;
   };
+  // Preset lengths, or a custom length from 1 to 90 minutes. Anything else falls back to 5.
+  const normalizeBreaks = value => {
+    const text = String(value ?? '');
+    if (text === 'off' || text === '5' || text === '10' || text === '15') return text;
+    if (/^\d+$/.test(text)) {
+      const minutes = Number(text);
+      if (minutes >= 1 && minutes <= 90) return String(minutes);
+    }
+    return '5';
+  };
+  const breakLabel = value => {
+    const parsed = normalizeBreaks(value);
+    if (parsed === 'off') return 'No breaks';
+    if (parsed === '5' || parsed === '10' || parsed === '15') return `${parsed} min breaks`;
+    return `Custom · ${parsed} min`;
+  };
 
   window.StudyQAirways = Object.freeze({
     airports: Object.freeze([
@@ -33,6 +49,8 @@
     distanceKm,
     flightMinutes,
     sessionSeconds,
-    formatMinutes
+    formatMinutes,
+    normalizeBreaks,
+    breakLabel
   });
 })();

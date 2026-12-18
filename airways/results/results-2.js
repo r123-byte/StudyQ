@@ -621,6 +621,35 @@
           root.traverse(object => { if (object.isMesh) { object.castShadow = false; object.frustumCulled = false; } });
           model = { root, parts: { strobes: [], beacons: [], landing: [], fans: detail.fans, gear: detail.gear } };
           gear = model.parts.gear;
+          // Tire-smoke particles (spawned on touchdown / landing roll near the main gear).
+          {
+            const count = 48;
+            const positions = new Float32Array(count * 3);
+            for (let i = 0; i < count; i += 1) positions[i * 3 + 1] = -99;
+            const geometry = new THREE.BufferGeometry();
+            geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+            const canvas = document.createElement('canvas');
+            canvas.width = canvas.height = 64;
+            const ctx = canvas.getContext('2d');
+            const g = ctx.createRadialGradient(32, 32, 2, 32, 32, 30);
+            g.addColorStop(0, 'rgba(230,230,230,0.9)');
+            g.addColorStop(0.35, 'rgba(180,180,180,0.45)');
+            g.addColorStop(1, 'rgba(120,120,120,0)');
+            ctx.fillStyle = g;
+            ctx.fillRect(0, 0, 64, 64);
+            const mapTex = new THREE.CanvasTexture(canvas);
+            mapTex.colorSpace = THREE.SRGBColorSpace;
+            const material = new THREE.PointsMaterial({
+              map: mapTex, size: 2.8, transparent: true, opacity: 0.5,
+              depthWrite: false, sizeAttenuation: true, color: 0xdedede
+            });
+            const smoke = new THREE.Points(geometry, material);
+            smoke.frustumCulled = false;
+            smoke.visible = false;
+            smoke.userData = { ages: new Float32Array(count), lives: new Float32Array(count), count, next: 0 };
+            modelRoot.add(smoke);
+            model.smoke = smoke;
+          }
           planeScene.add(root);
           const shadow = root.clone(true);
           const shadowMaterial = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.24, depthWrite: false, side: THREE.DoubleSide });
@@ -728,6 +757,50 @@
         model.parts.landing.forEach(light => { light.visible = altM < 3050; }); // on below 10,000 ft
         model.parts.strobes.forEach(light => { light.visible = strobeOn; });
         model.parts.beacons.forEach(light => { light.visible = beaconOn; });
+
+        // Tire smoke on touchdown / landing roll (main gear contact with runway)
+        if (model.smoke) {
+          const onRollout = flightPath && planeState.dist >= flightPath.dTouch && altM < 6;
+          const intensity = onRollout ? Math.min(1, (planeState.dist - flightPath.dTouch) / 80) : 0;
+          const smoke = model.smoke;
+          const pos = smoke.geometry.attributes.position.array;
+          const ages = smoke.userData.ages;
+          const lives = smoke.userData.lives;
+          const count = smoke.userData.count;
+          // Spawn a few puffs near the main wheels each frame while rolling out
+          if (intensity > 0.02) {
+            for (let s = 0; s < 3; s += 1) {
+              const i = smoke.userData.next % count;
+              smoke.userData.next = i + 1;
+              const side = s % 2 === 0 ? 1 : -1;
+              // Model space (GLB: nose +X, up +Y, right +Z) — main gear ~x=-2.2, z=±3.8, y=ground
+              pos[i * 3] = -2.1 + (Math.random() - 0.5) * 0.4;
+              pos[i * 3 + 1] = -3.2 + Math.random() * 0.3;
+              pos[i * 3 + 2] = side * (3.6 + Math.random() * 0.5);
+              ages[i] = 0;
+              lives[i] = 0.7 + Math.random() * 0.9;
+            }
+          }
+          for (let i = 0; i < count; i += 1) {
+            if (lives[i] <= 0) {
+              pos[i * 3 + 1] = -99;
+              continue;
+            }
+            ages[i] += 0.016;
+            const u = ages[i] / lives[i];
+            if (u >= 1) {
+              lives[i] = 0;
+              pos[i * 3 + 1] = -99;
+              continue;
+            }
+            pos[i * 3] -= 0.04 + Math.random() * 0.03; // drift slightly aft
+            pos[i * 3 + 1] += 0.06 + Math.random() * 0.04; // rise
+            pos[i * 3 + 2] += (Math.random() - 0.5) * 0.02;
+          }
+          smoke.geometry.attributes.position.needsUpdate = true;
+          smoke.material.opacity = 0.55 * Math.min(1, intensity * 2);
+          smoke.visible = intensity > 0.01 || ages.some(a => a > 0 && a < 1);
+        }
 
         const shadowOffset = heightNow * scale * 0.45;
         const shadowTransform = new THREE.Matrix4()
@@ -1006,12 +1079,27 @@
     currentFraction = fraction;
     setProgressLabel(fraction);
     planeState = stateAtDistance(distanceAt(fraction));
-    window.StudyQPlaneView = () => planeState && flightPath ? {
-      zoom: map ? map.getZoom() : 8,
-      pan: 0,
-      dist: planeState.dist,
-      flight: flightPath
-    } : null;
+    // Publish plane view for engine sound (spatial pan + throttle stage)
+    if (map && planeState && flightPath) {
+      try {
+        const projected = map.project([planeState.lng, planeState.lat]);
+        const w = map.getContainer().clientWidth || 1;
+        const pan = Math.max(-1, Math.min(1, (projected.x / w) * 2 - 1));
+        window.StudyQPlaneView = () => ({
+          zoom: map.getZoom(),
+          pan,
+          dist: planeState.dist,
+          flight: flightPath,
+          altM: planeState.altM,
+          fraction
+        });
+      } catch (_) {
+        window.StudyQPlaneView = () => ({
+          zoom: 8, pan: 0, dist: planeState.dist, flight: flightPath, altM: planeState.altM, fraction
+        });
+      }
+    }
+    updateStage();
     prefetchAhead(fraction, now);
     followCamera(fraction, planeState, dt);
     if (desiredPitch !== null && !userGesture && !pointerHeld && cameraIsFree(fraction)) {

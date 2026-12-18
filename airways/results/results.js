@@ -77,6 +77,65 @@
   let onProgress = () => {};  // immersive HUD hook
   let toggleImmersive = () => {}; // opens / closes the immersive fullscreen flight (set by setupImmersive)
 
+
+  // ── Flight stage: the heading above the timer follows the flight ─────
+  const sessionTitle = document.getElementById('session-title');
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  let stageKey = '';
+  let currentStage = null;
+  let onStage = () => {};
+
+  function computeStage() {
+    const city = destination?.city || 'destination';
+    if (currentFraction >= 1) return { key: 'arrived', title: `Welcome to ${city}`, short: 'Arrived', kicker: 'You have landed', callout: `Welcome to ${city}` };
+    if (mode !== 'focus') {
+      const long = mode === 'longBreak';
+      return { key: 'break', title: long ? 'Long layover' : 'Short layover', short: long ? 'Long break' : 'Short break', kicker: 'Break time', callout: 'Stretch your legs' };
+    }
+    if (currentFraction <= 0 && !interval) return { key: 'ready', title: 'Ready for take-off?', short: 'Focus' };
+    const d = flightPath ? distanceAt(currentFraction) : null;
+    if (d === null) {
+      const f = currentFraction;
+      const key = f < 0.05 ? 'takeoff' : f < 0.15 ? 'climb' : f < 0.85 ? 'cruise' : f < 0.97 ? 'descent' : 'landing';
+      return { takeoff: { key, title: 'Taking off', short: 'Taking off' }, climb: { key, title: 'Climbing', short: 'Climbing' }, cruise: { key, title: 'Cruising', short: 'Cruising' }, descent: { key, title: 'Get ready for landing', short: 'Final approach' }, landing: { key, title: 'Landing', short: 'Landing' } }[key];
+    }
+    if (d < flightPath.dLift) return { key: 'takeoff', title: 'Taking off', short: 'Taking off', kicker: 'Cleared for take-off', callout: 'Taking off' };
+    if (d < flightPath.dD) return { key: 'climb', title: 'Climbing', short: 'Climbing', kicker: 'Gear up', callout: 'Climbing to cruise' };
+    if (d < flightPath.dE) return { key: 'cruise', title: 'Cruising', short: 'Cruising', kicker: 'Cruising altitude', callout: 'Settle in and focus' };
+    if (d < flightPath.dTouch) return { key: 'descent', title: 'Get ready for landing', short: 'Final approach', kicker: 'Descending', callout: 'Get ready for landing' };
+    return { key: 'landing', title: 'Landing', short: 'Landing', kicker: 'Touchdown', callout: 'Landing' };
+  }
+
+  function swapText(el, text, animate) {
+    if (!el) return;
+    el.getAnimations?.().forEach(a => a.cancel());
+    if (!animate || reduceMotion.matches || !el.animate) { el.textContent = text; return; }
+    const leave = el.animate(
+      [{ opacity: 1, transform: 'translateY(0)', filter: 'blur(0)' }, { opacity: 0, transform: 'translateY(-10px)', filter: 'blur(6px)' }],
+      { duration: 240, easing: 'cubic-bezier(.4,0,1,1)', fill: 'forwards' }
+    );
+    leave.onfinish = () => {
+      el.textContent = text;
+      el.animate(
+        [{ opacity: 0, transform: 'translateY(12px)', filter: 'blur(8px)' }, { opacity: 1, transform: 'translateY(0)', filter: 'blur(0)' }],
+        { duration: 620, easing: 'cubic-bezier(.16,1,.3,1)' }
+      );
+      leave.cancel();
+    };
+  }
+
+  function updateStage() {
+    if (!sessionTitle || !origin || !destination) return;
+    const next = computeStage();
+    if (!next || next.key === stageKey) return;
+    const first = !stageKey;
+    stageKey = next.key;
+    currentStage = next;
+    document.body.dataset.stage = next.key;
+    swapText(sessionTitle, next.title, !first);
+    onStage(next, first);
+  }
+
   function formatTime(seconds) {
     const hours = Math.floor(seconds / 3600);
     const minutes = Math.floor((seconds % 3600) / 60);
@@ -400,6 +459,7 @@
     const routeElapsed = Math.min(focusSeconds, focusElapsed + (mode === 'focus' ? totalSeconds - remainingSeconds : 0));
     updateMap(routeElapsed / focusSeconds);
     persistFlight(routeElapsed);
+    if (origin && destination) updateStage();
     const now = new Date();
     currentTime.textContent = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
     const running = Boolean(interval);
@@ -561,6 +621,34 @@
           root.traverse(object => { if (object.isMesh) { object.castShadow = false; object.frustumCulled = false; } });
           model = { root, parts: { strobes: [], beacons: [], landing: [], fans: detail.fans, gear: detail.gear } };
           gear = model.parts.gear;
+          {
+            const count = 48;
+            const positions = new Float32Array(count * 3);
+            for (let i = 0; i < count; i += 1) positions[i * 3 + 1] = -99;
+            const geometry = new THREE.BufferGeometry();
+            geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+            const canvas = document.createElement('canvas');
+            canvas.width = canvas.height = 64;
+            const ctx = canvas.getContext('2d');
+            const g = ctx.createRadialGradient(32, 32, 2, 32, 32, 30);
+            g.addColorStop(0, 'rgba(230,230,230,0.9)');
+            g.addColorStop(0.35, 'rgba(180,180,180,0.45)');
+            g.addColorStop(1, 'rgba(120,120,120,0)');
+            ctx.fillStyle = g;
+            ctx.fillRect(0, 0, 64, 64);
+            const mapTex = new THREE.CanvasTexture(canvas);
+            mapTex.colorSpace = THREE.SRGBColorSpace;
+            const material = new THREE.PointsMaterial({
+              map: mapTex, size: 2.8, transparent: true, opacity: 0.5,
+              depthWrite: false, sizeAttenuation: true, color: 0xdedede
+            });
+            const smoke = new THREE.Points(geometry, material);
+            smoke.frustumCulled = false;
+            smoke.visible = false;
+            smoke.userData = { ages: new Float32Array(count), lives: new Float32Array(count), count, next: 0 };
+            modelRoot.add(smoke);
+            model.smoke = smoke;
+          }
           planeScene.add(root);
           const shadow = root.clone(true);
           const shadowMaterial = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.24, depthWrite: false, side: THREE.DoubleSide });
@@ -668,6 +756,40 @@
         model.parts.landing.forEach(light => { light.visible = altM < 3050; }); // on below 10,000 ft
         model.parts.strobes.forEach(light => { light.visible = strobeOn; });
         model.parts.beacons.forEach(light => { light.visible = beaconOn; });
+
+        if (model.smoke) {
+          const onRollout = flightPath && planeState.dist >= flightPath.dTouch && altM < 6;
+          const intensity = onRollout ? Math.min(1, (planeState.dist - flightPath.dTouch) / 80) : 0;
+          const smoke = model.smoke;
+          const pos = smoke.geometry.attributes.position.array;
+          const ages = smoke.userData.ages;
+          const lives = smoke.userData.lives;
+          const count = smoke.userData.count;
+          if (intensity > 0.02) {
+            for (let s = 0; s < 3; s += 1) {
+              const i = smoke.userData.next % count;
+              smoke.userData.next = i + 1;
+              const side = s % 2 === 0 ? 1 : -1;
+              pos[i * 3] = -2.1 + (Math.random() - 0.5) * 0.4;
+              pos[i * 3 + 1] = -3.2 + Math.random() * 0.3;
+              pos[i * 3 + 2] = side * (3.6 + Math.random() * 0.5);
+              ages[i] = 0;
+              lives[i] = 0.7 + Math.random() * 0.9;
+            }
+          }
+          for (let i = 0; i < count; i += 1) {
+            if (lives[i] <= 0) { pos[i * 3 + 1] = -99; continue; }
+            ages[i] += 0.016;
+            const u = ages[i] / lives[i];
+            if (u >= 1) { lives[i] = 0; pos[i * 3 + 1] = -99; continue; }
+            pos[i * 3] -= 0.04 + Math.random() * 0.03;
+            pos[i * 3 + 1] += 0.06 + Math.random() * 0.04;
+            pos[i * 3 + 2] += (Math.random() - 0.5) * 0.02;
+          }
+          smoke.geometry.attributes.position.needsUpdate = true;
+          smoke.material.opacity = 0.55 * Math.min(1, intensity * 2);
+          smoke.visible = intensity > 0.01 || Array.from(ages).some((a, i) => lives[i] > 0);
+        }
 
         const shadowOffset = heightNow * scale * 0.45;
         const shadowTransform = new THREE.Matrix4()
@@ -946,12 +1068,21 @@
     currentFraction = fraction;
     setProgressLabel(fraction);
     planeState = stateAtDistance(distanceAt(fraction));
-    window.StudyQPlaneView = () => planeState && flightPath ? {
-      zoom: map ? map.getZoom() : 8,
-      pan: 0,
-      dist: planeState.dist,
-      flight: flightPath
-    } : null;
+    if (map && planeState && flightPath) {
+      try {
+        const projected = map.project([planeState.lng, planeState.lat]);
+        const w = map.getContainer().clientWidth || 1;
+        const pan = Math.max(-1, Math.min(1, (projected.x / w) * 2 - 1));
+        window.StudyQPlaneView = () => ({
+          zoom: map.getZoom(), pan, dist: planeState.dist, flight: flightPath, altM: planeState.altM, fraction
+        });
+      } catch (_) {
+        window.StudyQPlaneView = () => ({
+          zoom: 8, pan: 0, dist: planeState.dist, flight: flightPath, altM: planeState.altM, fraction
+        });
+      }
+    }
+    updateStage();
     prefetchAhead(fraction, now);
     followCamera(fraction, planeState, dt);
     if (desiredPitch !== null && !userGesture && !pointerHeld && cameraIsFree(fraction)) {

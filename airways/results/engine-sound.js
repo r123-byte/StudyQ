@@ -1,25 +1,25 @@
-// Jet engine sound that follows the flight: throttle stages from take-off to reverse thrust,
-// distance from the map zoom and direction from where the plane is on screen.
-// Tuned for a deep, bassy engine tone — no high-frequency hiss.
+// Jet engine sound: spatial (left/right), take-off spool-up, reverse thrust on landing.
+// Deep and bassy — no high-frequency hiss.
 (() => {
   const layout = document.querySelector('.study-session-layout');
   const icon = document.getElementById('play-icon');
-  if (!layout || !icon || window.StudyQEngineSound) return; // never set up twice
+  if (!layout || !icon || window.StudyQEngineSound) return;
   window.StudyQEngineSound = true;
 
   const KEY = 'studyq.airways.engine-sound';
-  const VOLUME = 0.28; // overall loudness, 0 to 1
+  const VOLUME = 0.32;
   let muted = false;
   try { muted = localStorage.getItem(KEY) === 'off'; } catch {}
-  const running = () => Boolean(icon.querySelector('rect')); // pause bars = flying
+  const running = () => Boolean(icon.querySelector('rect'));
   const clamp = (v, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v));
   const smooth = x => { const t = clamp(x); return t * t * (3 - 2 * t); };
 
-  let context, master, tone, distance, panner;
+  let context, master, tone, distance, stereo, panner;
   let rumble, sub, air, airFilter, roar, cabin;
   let humA, humB, humGain;
+  let throttleSmoothed = 0.2;
+  let boomGain, boomFilter;
 
-  // Everything is generated in the browser, so there is no audio file to add.
   function build() {
     const AudioContext = window.AudioContext || window.webkitAudioContext;
     if (!AudioContext) return;
@@ -27,30 +27,44 @@
     master = context.createGain();
     master.gain.value = 0;
 
-    // Hard low-pass on the whole mix so nothing hissy escapes.
     tone = context.createBiquadFilter();
     tone.type = 'lowpass';
-    tone.frequency.value = 900;
-    tone.Q.value = 0.6;
+    tone.frequency.value = 780;
+    tone.Q.value = 0.55;
 
     distance = context.createGain();
+    distance.gain.value = 1;
+
+    stereo = context.createStereoPanner ? context.createStereoPanner() : null;
     if (context.createPanner) {
       panner = context.createPanner();
       panner.panningModel = 'HRTF';
+      panner.distanceModel = 'linear';
+      panner.refDistance = 1;
+      panner.maxDistance = 10000;
       panner.rolloffFactor = 0;
-      panner.positionZ.value = -1;
+      panner.coneInnerAngle = 360;
+      if (panner.positionZ) panner.positionZ.value = -0.5;
+      else if (panner.setPosition) panner.setPosition(0, 0, -0.5);
     }
-    master.connect(tone).connect(distance);
-    if (panner) distance.connect(panner).connect(context.destination);
-    else distance.connect(context.destination);
 
-    // Soft brown-ish noise: heavy smoothing keeps energy in the lows.
+    master.connect(tone).connect(distance);
+    if (stereo && panner) {
+      distance.connect(stereo).connect(panner).connect(context.destination);
+    } else if (stereo) {
+      distance.connect(stereo).connect(context.destination);
+    } else if (panner) {
+      distance.connect(panner).connect(context.destination);
+    } else {
+      distance.connect(context.destination);
+    }
+
     const buffer = context.createBuffer(1, context.sampleRate * 4, context.sampleRate);
     const samples = buffer.getChannelData(0);
     let last = 0;
     for (let i = 0; i < samples.length; i += 1) {
-      last = (last + 0.008 * (Math.random() * 2 - 1)) / 1.008;
-      samples[i] = last * 2.2;
+      last = (last + 0.006 * (Math.random() * 2 - 1)) / 1.006;
+      samples[i] = last * 2.4;
     }
     const noise = context.createBufferSource();
     noise.buffer = buffer;
@@ -67,19 +81,13 @@
       return { filter, gain };
     };
 
-    // Deep body rumble (main engine mass)
-    rumble = path(noise, 'lowpass', 140, 0.8).gain;
-    // Sub bass under the rumble
-    sub = path(noise, 'lowpass', 55, 0.9).gain;
-    // Soft mid air/fan — kept low and muted
-    ({ gain: air, filter: airFilter } = path(noise, 'bandpass', 280, 0.55));
-    // Reverse-thrust growl (also low)
-    roar = path(noise, 'lowpass', 180, 0.7).gain;
-    // Quiet cabin hush in cruise
-    cabin = path(noise, 'lowpass', 200, 0.5).gain;
+    rumble = path(noise, 'lowpass', 130, 0.85).gain;
+    sub = path(noise, 'lowpass', 48, 1.0).gain;
+    ({ gain: air, filter: airFilter } = path(noise, 'bandpass', 240, 0.5));
+    roar = path(noise, 'lowpass', 160, 0.75).gain;
+    cabin = path(noise, 'lowpass', 180, 0.45).gain;
     noise.start();
 
-    // Slow, warm harmonic hums — no high turbine whistle
     const makeHum = (freq, level) => {
       const osc = context.createOscillator();
       const filter = context.createBiquadFilter();
@@ -87,80 +95,154 @@
       osc.type = 'sine';
       osc.frequency.value = freq;
       filter.type = 'lowpass';
-      filter.frequency.value = 180;
+      filter.frequency.value = 160;
       gain.gain.value = level;
       osc.connect(filter).connect(gain).connect(master);
       osc.start();
       return { osc, gain };
     };
-    ({ osc: humA, gain: humGain } = makeHum(48, 0.05));
-    humB = makeHum(72, 0.03).osc;
+    ({ osc: humA, gain: humGain } = makeHum(46, 0.04));
+    humB = makeHum(69, 0.025).osc;
+
+    boomFilter = context.createBiquadFilter();
+    boomFilter.type = 'lowpass';
+    boomFilter.frequency.value = 90;
+    boomGain = context.createGain();
+    boomGain.gain.value = 0;
+    boomFilter.connect(boomGain).connect(master);
   }
 
-  // How "cruise-like" the flight is, 0 to 1.
+  function fireBoom(strength = 1) {
+    if (!context) return;
+    const now = context.currentTime;
+    const len = Math.floor(context.sampleRate * 0.55);
+    const buf = context.createBuffer(1, len, context.sampleRate);
+    const data = buf.getChannelData(0);
+    let last = 0;
+    for (let i = 0; i < len; i += 1) {
+      const env = Math.exp(-i / (context.sampleRate * 0.22));
+      last = (last + 0.04 * (Math.random() * 2 - 1)) / 1.04;
+      data[i] = last * 4 * env;
+    }
+    const src = context.createBufferSource();
+    src.buffer = buf;
+    src.connect(boomFilter);
+    boomGain.gain.cancelScheduledValues(now);
+    boomGain.gain.setValueAtTime(0, now);
+    boomGain.gain.linearRampToValueAtTime(0.85 * strength, now + 0.04);
+    boomGain.gain.exponentialRampToValueAtTime(0.001, now + 0.55);
+    src.start(now);
+    src.stop(now + 0.6);
+  }
+
   function calm(d, f) {
-    const climb = f.dD - f.dLift;
-    const cruise = f.dE - f.dD;
+    const climb = Math.max(1, f.dD - f.dLift);
+    const cruise = Math.max(1, f.dE - f.dD);
     const settle = smooth((d - (f.dD - climb * 0.25)) / (climb * 0.25 + cruise * 0.1 + 1));
     const wake = smooth((d - (f.dE - cruise * 0.05)) / (cruise * 0.1 + (f.dTouch - f.dE) * 0.2 + 1));
     return settle * (1 - wake);
   }
 
   function stage(d, f) {
-    if (d < f.dLift) return { t: 0.22 + 0.78 * smooth(d / (f.dLift * 0.12)), rev: 0 };
+    if (d < f.dLift) {
+      const u = d / Math.max(1, f.dLift);
+      let t;
+      if (u < 0.12) t = 0.12 + 0.18 * smooth(u / 0.12);
+      else if (u < 0.55) t = 0.3 + 0.7 * smooth((u - 0.12) / 0.43);
+      else t = 1;
+      return { t, rev: 0, phase: 'takeoff' };
+    }
     if (d < f.dD) {
-      const u = (d - f.dLift) / (f.dD - f.dLift);
-      return { t: u < 0.5 ? 1 - 0.28 * smooth(u * 2) : 0.72 - 0.2 * smooth((u - 0.5) * 2), rev: 0 };
+      const u = (d - f.dLift) / Math.max(1, f.dD - f.dLift);
+      return {
+        t: u < 0.45 ? 1 - 0.22 * smooth(u / 0.45) : 0.78 - 0.22 * smooth((u - 0.45) / 0.55),
+        rev: 0,
+        phase: 'climb'
+      };
     }
-    if (d < f.dE) return { t: 0.52, rev: 0 };
+    if (d < f.dE) return { t: 0.5, rev: 0, phase: 'cruise' };
     if (d < f.dTouch) {
-      const u = (d - f.dE) / (f.dTouch - f.dE);
-      return { t: 0.52 - 0.3 * smooth(u / 0.25) + 0.14 * smooth((u - 0.7) / 0.3), rev: 0 };
+      const u = (d - f.dE) / Math.max(1, f.dTouch - f.dE);
+      return {
+        t: 0.5 - 0.32 * smooth(u / 0.3) + 0.18 * smooth((u - 0.65) / 0.35),
+        rev: 0,
+        phase: 'descent'
+      };
     }
-    const rev = 1 - smooth((d - f.dTouch) / ((f.end - f.dTouch) * 0.45));
-    return { t: 0.2 + 0.55 * rev, rev };
+    const rollout = Math.max(1, f.end - f.dTouch);
+    const u = (d - f.dTouch) / rollout;
+    const rev = u < 0.12 ? smooth(u / 0.12) : 1 - smooth((u - 0.12) / 0.5);
+    return { t: 0.18 + 0.62 * rev, rev: clamp(rev), phase: 'landing' };
   }
+
+  let lastPhase = '';
+  let lastDist = -1;
 
   function place() {
     if (!context) return;
     const now = context.currentTime;
     const view = window.StudyQPlaneView?.();
 
-    // Fallback when the map has not published plane position yet: steady cruise tone.
-    let near = 0.45;
-    let c = 0.7;
-    let t = 0.52;
+    let near = 0.5;
+    let c = 0.65;
+    let t = 0.5;
     let rev = 0;
-    let lag = 0.8;
+    let phase = 'cruise';
+    let pan = 0;
+
     if (view && view.flight) {
       near = clamp((view.zoom - 3) / 10);
       c = calm(view.dist, view.flight);
-      ({ t, rev } = stage(view.dist, view.flight));
-      lag = view.dist < view.flight.dLift ? 0.25 : 0.8;
-      if (panner) {
-        const x = (view.pan || 0) * 3;
-        if (panner.positionX) panner.positionX.setTargetAtTime(x, now, 0.1);
-        else panner.setPosition(x, 0, -1);
+      ({ t, rev, phase } = stage(view.dist, view.flight));
+      pan = clamp(view.pan ?? 0, -1, 1);
+
+      if (phase === 'takeoff' && lastDist >= 0 && lastDist < view.flight.dLift * 0.5 && view.dist >= view.flight.dLift * 0.5) {
+        fireBoom(0.7);
+      }
+      if (phase === 'climb' && lastPhase === 'takeoff') {
+        fireBoom(0.55);
+      }
+      if (phase === 'landing' && lastPhase !== 'landing') {
+        fireBoom(1);
+      }
+      lastPhase = phase;
+      lastDist = view.dist;
+    }
+
+    const attack = phase === 'takeoff' ? 0.12 : phase === 'landing' ? 0.18 : 0.55;
+    throttleSmoothed += (t - throttleSmoothed) * Math.min(1, (1 / 10) / Math.max(0.05, attack));
+    const ts = throttleSmoothed;
+
+    if (stereo) stereo.pan.setTargetAtTime(pan * 0.95, now, 0.06);
+    if (panner) {
+      const x = pan * 4;
+      if (panner.positionX) {
+        panner.positionX.setTargetAtTime(x, now, 0.08);
+        if (panner.positionY) panner.positionY.setTargetAtTime(0, now, 0.1);
+        if (panner.positionZ) panner.positionZ.setTargetAtTime(-0.5 - (1 - near) * 2, now, 0.1);
+      } else if (panner.setPosition) {
+        panner.setPosition(x, 0, -0.5);
       }
     }
 
-    // Keep the master filter dark; open a little only when very close.
-    tone.frequency.setTargetAtTime(520 + 480 * near * (1 - 0.5 * c), now, 0.4);
-    distance.gain.setTargetAtTime(0.14 * Math.pow(8, near), now, 0.25);
+    tone.frequency.setTargetAtTime(480 + 420 * near * (1 - 0.45 * c), now, 0.35);
+    distance.gain.setTargetAtTime(0.16 * Math.pow(7, near), now, 0.2);
 
-    const power = 1 - 0.55 * c;
-    rumble.gain.setTargetAtTime((0.45 + 0.85 * t) * power, now, lag);
-    sub.gain.setTargetAtTime((0.35 + 0.55 * t) * power, now, lag);
-    air.gain.setTargetAtTime((0.04 + 0.22 * t * t) * (1 - 0.7 * c), now, lag);
-    airFilter.frequency.setTargetAtTime(220 + 160 * t, now, lag);
-    roar.gain.setTargetAtTime(rev * 0.95, now, 0.3);
-    cabin.gain.setTargetAtTime(c * 0.5, now, 1.4);
+    const power = 1 - 0.5 * c;
+    const lag = phase === 'takeoff' ? 0.15 : 0.55;
 
-    humA.frequency.setTargetAtTime(42 + 36 * t, now, lag);
-    humB.frequency.setTargetAtTime(63 + 48 * t, now, lag);
-    humGain.gain.setTargetAtTime((0.04 + 0.07 * t) * power, now, lag);
+    rumble.gain.setTargetAtTime((0.4 + 0.95 * ts) * power, now, lag);
+    sub.gain.setTargetAtTime((0.32 + 0.7 * ts) * power, now, lag);
+    air.gain.setTargetAtTime((0.03 + 0.2 * ts * ts) * (1 - 0.65 * c), now, lag);
+    airFilter.frequency.setTargetAtTime(200 + 140 * ts, now, lag);
+    roar.gain.setTargetAtTime(rev * 1.05, now, 0.2);
+    cabin.gain.setTargetAtTime(c * 0.45, now, 1.2);
+
+    humA.frequency.setTargetAtTime(40 + 40 * ts, now, lag);
+    humB.frequency.setTargetAtTime(60 + 52 * ts, now, lag);
+    humGain.gain.setTargetAtTime((0.035 + 0.08 * ts) * power, now, lag);
   }
-  setInterval(place, 100);
+  setInterval(place, 80);
 
   const button = document.createElement('button');
   button.type = 'button';
@@ -177,7 +259,7 @@
     if (context) {
       if (on) context.resume().catch(() => {});
       place();
-      master.gain.setTargetAtTime(on ? VOLUME : 0, context.currentTime, on ? 0.4 : 0.3);
+      master.gain.setTargetAtTime(on ? VOLUME : 0, context.currentTime, on ? 0.35 : 0.25);
     }
     button.firstChild.textContent = muted ? 'Sound off' : 'Sound on';
     button.setAttribute('aria-pressed', String(!muted));

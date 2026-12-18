@@ -1,47 +1,27 @@
-(() => {
-  const mapLibreVersion = '5.6.2';
-  const threeVersion = '0.180.0';
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js';
+import { GLTFLoader } from 'https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/loaders/GLTFLoader.js';
 
-  function loadMapLibre() {
-    const stylesheet = document.createElement('link');
-    stylesheet.rel = 'stylesheet';
-    stylesheet.href = `https://cdn.jsdelivr.net/npm/maplibre-gl@${mapLibreVersion}/dist/maplibre-gl.css`;
-    document.head.append(stylesheet);
+const MAPLIBRE_VERSION = '5.6.0';
+const MAPLIBRE_BASE = `https://cdn.jsdelivr.net/npm/maplibre-gl@${MAPLIBRE_VERSION}/dist`;
 
-    return new Promise((resolve, reject) => {
-      if (window.maplibregl) {
-        resolve(window.maplibregl);
-        return;
-      }
-      const script = document.createElement('script');
-      script.src = `https://cdn.jsdelivr.net/npm/maplibre-gl@${mapLibreVersion}/dist/maplibre-gl.js`;
-      script.onload = () => {
-        if (window.maplibregl) resolve(window.maplibregl);
-        else reject(new Error('MapLibre loaded without exposing its browser API.'));
-      };
-      script.onerror = () => reject(new Error('MapLibre could not be downloaded.'));
-      document.head.append(script);
-    });
-  }
+window.THREE = THREE;
+window.StudyQMapReady = new Promise((resolve, reject) => {
+  const style = document.createElement('link');
+  style.rel = 'stylesheet';
+  style.href = `${MAPLIBRE_BASE}/maplibre-gl.css`;
+  document.head.append(style);
 
-  const ready = Promise.all([
-    loadMapLibre(),
-    import('three'),
-    import(`https://cdn.jsdelivr.net/npm/three@${threeVersion}/examples/jsm/loaders/GLTFLoader.js`)
-  ]).then(([maplibregl, THREE, loaderModule]) => {
-    if (!loaderModule.GLTFLoader) {
-      throw new Error('Three.js GLTFLoader could not be loaded.');
-    }
-    return { maplibregl, THREE, GLTFLoader: loaderModule.GLTFLoader };
-  });
+  const script = document.createElement('script');
+  script.src = `${MAPLIBRE_BASE}/maplibre-gl.js`;
+  script.onload = () => resolve({ maplibregl: window.maplibregl, THREE, GLTFLoader });
+  script.onerror = () => reject(new Error('MapLibre GL JS failed to load'));
+  document.head.append(script);
+});
 
-  window.StudyQMapReady = ready;
-  ready.then(libraries => {
-    window.maplibregl = libraries.maplibregl;
-    window.THREE = libraries.THREE;
-    window.dispatchEvent(new Event('studyq-map-ready'));
-  }, error => {
-    console.error('[StudyQ Airways] Map dependencies could not be loaded:', error);
+window.StudyQMapReady.then(
+  () => window.dispatchEvent(new Event('studyq-map-ready')),
+  error => {
+    console.error('[StudyQ Airways] Map library failed to load:', error);
     window.dispatchEvent(new Event('studyq-map-error'));
-  });
-})();
+  }
+);

@@ -1,92 +1,38 @@
+/* Airways data. Runway thresholds come from OurAirports (public domain) and are used to line the plane up with real runways. */
 (() => {
-  const airports = [
-    { code: 'AMS', city: 'Amsterdam', name: 'Amsterdam Airport Schiphol', lat: 52.3086, lon: 4.7639 },
-    { code: 'BCN', city: 'Barcelona', name: 'Josep Tarradellas Barcelona-El Prat Airport', lat: 41.2974, lon: 2.0833 },
-    { code: 'BOS', city: 'Boston', name: 'Boston Logan International Airport', lat: 42.3656, lon: -71.0096 },
-    { code: 'CDG', city: 'Paris', name: 'Charles de Gaulle Airport', lat: 49.0097, lon: 2.5479 },
-    { code: 'CPH', city: 'Copenhagen', name: 'Copenhagen Airport', lat: 55.6181, lon: 12.6561 },
-    { code: 'DOH', city: 'Doha', name: 'Hamad International Airport', lat: 25.2731, lon: 51.6081 },
-    { code: 'DXB', city: 'Dubai', name: 'Dubai International Airport', lat: 25.2532, lon: 55.3657 },
-    { code: 'FCO', city: 'Rome', name: 'Leonardo da Vinci-Fiumicino Airport', lat: 41.8003, lon: 12.2389 },
-    { code: 'FRA', city: 'Frankfurt', name: 'Frankfurt Airport', lat: 50.0379, lon: 8.5622 },
-    { code: 'GRU', city: 'Sao Paulo', name: 'Sao Paulo/Guarulhos International Airport', lat: -23.4356, lon: -46.4731 },
-    { code: 'HKG', city: 'Hong Kong', name: 'Hong Kong International Airport', lat: 22.308, lon: 113.9185 },
-    { code: 'HND', city: 'Tokyo', name: 'Tokyo Haneda Airport', lat: 35.5494, lon: 139.7798 },
-    { code: 'IAD', city: 'Washington', name: 'Washington Dulles International Airport', lat: 38.9531, lon: -77.4565 },
-    { code: 'IST', city: 'Istanbul', name: 'Istanbul Airport', lat: 41.2753, lon: 28.7519 },
-    { code: 'JFK', city: 'New York', name: 'John F. Kennedy International Airport', lat: 40.6413, lon: -73.7781 },
-    { code: 'JNB', city: 'Johannesburg', name: 'O. R. Tambo International Airport', lat: -26.1367, lon: 28.2411 },
-    { code: 'LAX', city: 'Los Angeles', name: 'Los Angeles International Airport', lat: 33.9416, lon: -118.4085 },
-    { code: 'LHR', city: 'London', name: 'London Heathrow Airport', lat: 51.47, lon: -0.4543 },
-    { code: 'MAD', city: 'Madrid', name: 'Adolfo Suarez Madrid-Barajas Airport', lat: 40.4983, lon: -3.5676 },
-    { code: 'MEL', city: 'Melbourne', name: 'Melbourne Airport', lat: -37.669, lon: 144.841 },
-    { code: 'MIA', city: 'Miami', name: 'Miami International Airport', lat: 25.7959, lon: -80.287 },
-    { code: 'NRT', city: 'Tokyo', name: 'Narita International Airport', lat: 35.772, lon: 140.3929 },
-    { code: 'ORD', city: 'Chicago', name: "O'Hare International Airport", lat: 41.9742, lon: -87.9073 },
-    { code: 'SFO', city: 'San Francisco', name: 'San Francisco International Airport', lat: 37.6213, lon: -122.379 },
-    { code: 'SIN', city: 'Singapore', name: 'Singapore Changi Airport', lat: 1.3644, lon: 103.9915 },
-    { code: 'SYD', city: 'Sydney', name: 'Sydney Kingsford Smith Airport', lat: -33.9399, lon: 151.1753 },
-    { code: 'YYZ', city: 'Toronto', name: 'Toronto Pearson International Airport', lat: 43.6777, lon: -79.6248 }
-  ];
-
-  const options = {
-    duration: [
-      ['real', 'Real flight time'],
-      ['30', '30 minutes'],
-      ['60', '1 hour'],
-      ['90', '1 hour 30 minutes'],
-      ['120', '2 hours'],
-      ['flexible', 'Flexible'],
-      ['custom', 'Custom time']
-    ]
+  const rad = value => value * Math.PI / 180;
+  const distanceKm = (a, b) => {
+    const dLat = rad(b.lat - a.lat);
+    const dLon = rad(b.lon - a.lon);
+    const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLon / 2) ** 2;
+    return 2 * 6371 * Math.asin(Math.min(1, Math.sqrt(h)));
+  };
+  // Rough block time: cruise at ~830 km/h plus 35 minutes for taxi, climb and descent.
+  const flightMinutes = (a, b) => Math.max(30, Math.round((distanceKm(a, b) / 830 * 60 + 35) / 5) * 5);
+  const sessionSeconds = (duration, a, b) => duration === 'real' ? flightMinutes(a, b) * 60 : duration === 'flexible' ? 3600 : Number(duration) * 60;
+  const formatMinutes = minutes => {
+    const h = Math.floor(minutes / 60);
+    const m = minutes % 60;
+    return h ? (m ? `${h} h ${m} min` : `${h} h`) : `${m} min`;
   };
 
-  const radians = degrees => degrees * Math.PI / 180;
-  const coordinates = airport => {
-    if (!airport || !Number.isFinite(airport.lat) || !Number.isFinite(airport.lon)
-      || airport.lat < -90 || airport.lat > 90 || airport.lon < -180 || airport.lon > 180) {
-      throw new TypeError('A valid Airways airport is required.');
-    }
-    return airport;
-  };
-
-  function distanceKm(from, to) {
-    coordinates(from);
-    coordinates(to);
-    const dLat = radians(to.lat - from.lat);
-    const dLon = radians(to.lon - from.lon);
-    const raw = Math.sin(dLat / 2) ** 2
-      + Math.cos(radians(from.lat)) * Math.cos(radians(to.lat)) * Math.sin(dLon / 2) ** 2;
-    const a = Math.min(1, Math.max(0, raw));
-    return 6371.0088 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-  }
-
-  function flightMinutes(from, to) {
-    const estimated = distanceKm(from, to) / 850 * 60 + 35;
-    return Math.max(35, Math.min(24 * 60, Math.round(estimated / 5) * 5));
-  }
-
-  function sessionSeconds(duration, from, to) {
-    if (duration === 'real') return flightMinutes(from, to) * 60;
-    if (duration === 'flexible') return 60 * 60;
-    const minutes = Number(duration);
-    if (!Number.isInteger(minutes) || minutes < 5 || minutes > 24 * 60) {
-      throw new RangeError('Airways study duration must be between 5 minutes and 24 hours.');
-    }
-    return minutes * 60;
-  }
-
-  function formatMinutes(value) {
-    if (!Number.isFinite(value) || value < 0) {
-      throw new RangeError('A non-negative minute value is required.');
-    }
-    const minutes = Math.round(value);
-    const hours = Math.floor(minutes / 60);
-    const rest = minutes % 60;
-    if (!hours) return `${minutes} min`;
-    if (!rest) return `${hours} ${hours === 1 ? 'hour' : 'hours'}`;
-    return `${hours} hr ${rest} min`;
-  }
-
-  window.StudyQAirways = { airports, options, distanceKm, flightMinutes, sessionSeconds, formatMinutes };
+  window.StudyQAirways = Object.freeze({
+    airports: Object.freeze([
+    { city: 'Amsterdam', code: 'AMS', name: 'Amsterdam Airport Schiphol', lat: 52.3086, lon: 4.7639, runways: [{"le":"04","he":"22","a":[52.3004,4.78348],"b":[52.314,4.80302],"len":2020},{"le":"06","he":"24","a":[52.2879,4.73402],"b":[52.3046,4.77752],"len":3439},{"le":"09","he":"27","a":[52.3166,4.74635],"b":[52.3184,4.79689],"len":3453},{"le":"18C","he":"36C","a":[52.3314,4.74003],"b":[52.3018,4.7375],"len":3300},{"le":"18L","he":"36R","a":[52.3213,4.77996],"b":[52.2908,4.77735],"len":3400},{"le":"18R","he":"36L","a":[52.3627,4.71193],"b":[52.3286,4.70884],"len":3800}] },
+    { city: 'London', code: 'LHR', name: 'Heathrow Airport', lat: 51.47, lon: -0.4543, runways: [{"le":"09L","he":"27R","a":[51.47749,-0.48944],"b":[51.47768,-0.43323],"len":3901},{"le":"09R","he":"27L","a":[51.46478,-0.48681],"b":[51.46496,-0.43405],"len":3658}] },
+    { city: 'Paris', code: 'CDG', name: 'Charles de Gaulle Airport', lat: 49.0097, lon: 2.5479, runways: [{"le":"08L","he":"26R","a":[48.9957,2.55274],"b":[48.9988,2.61018],"len":4215},{"le":"08R","he":"26L","a":[48.9929,2.56566],"b":[48.9949,2.60243],"len":2700},{"le":"09L","he":"27R","a":[49.0247,2.52489],"b":[49.0267,2.56169],"len":2700},{"le":"09R","he":"27L","a":[49.0206,2.51306],"b":[49.0237,2.57029],"len":4200}] },
+    { city: 'Frankfurt', code: 'FRA', name: 'Frankfurt Airport', lat: 50.0379, lon: 8.5622, runways: [{"le":"07C","he":"25C","a":[50.0326,8.53463],"b":[50.0451,8.58698],"len":4000},{"le":"07L","he":"25R","a":[50.0371,8.49708],"b":[50.0458,8.53372],"len":2800},{"le":"07R","he":"25L","a":[50.0275,8.53417],"b":[50.0401,8.58653],"len":4000},{"le":"18","he":"36","a":[50.03415,8.52594],"b":[49.99849,8.5263],"len":4000}] },
+    { city: 'New York', code: 'JFK', name: 'John F. Kennedy International', lat: 40.6413, lon: -73.7781, runways: [{"le":"04L","he":"22R","a":[40.622,-73.7856],"b":[40.65051,-73.76332],"len":3682},{"le":"04R","he":"22L","a":[40.6254,-73.7703],"b":[40.6452,-73.7549],"len":2560},{"le":"13L","he":"31R","a":[40.6578,-73.7902],"b":[40.6437,-73.7593],"len":3048},{"le":"13R","he":"31L","a":[40.6484,-73.8167],"b":[40.6279,-73.7716],"len":4423}] },
+    { city: 'Singapore', code: 'SIN', name: 'Changi Airport', lat: 1.3644, lon: 103.9915, runways: [{"le":"02C","he":"20C","a":[1.3288,103.985],"b":[1.36213,103.999],"len":4000},{"le":"02L","he":"20R","a":[1.34897,103.978],"b":[1.38241,103.992],"len":4000},{"le":"02R","he":"20L","a":[1.32239,104.0],"b":[1.35568,104.014],"len":4000}] },
+    { city: 'Tokyo', code: 'HND', name: 'Haneda Airport', lat: 35.5494, lon: 139.7798, runways: [{"le":"04","he":"22","a":[35.54901,139.76127],"b":[35.56746,139.77711],"len":2500},{"le":"05","he":"23","a":[35.524,139.80346],"b":[35.5406,139.82212],"len":2500},{"le":"16L","he":"34R","a":[35.5659,139.78655],"b":[35.53969,139.80514],"len":3360},{"le":"16R","he":"34L","a":[35.55999,139.76907],"b":[35.5366,139.78567],"len":3000}] },
+    { city: 'Toronto', code: 'YYZ', name: 'Toronto Pearson International', lat: 43.6777, lon: -79.6248, runways: [{"le":"05","he":"23","a":[43.67417,-79.66408],"b":[43.69516,-79.6336],"len":3389},{"le":"06L","he":"24R","a":[43.66105,-79.62343],"b":[43.67937,-79.59685],"len":2956},{"le":"06R","he":"24L","a":[43.6583,-79.62193],"b":[43.67529,-79.59724],"len":2743},{"le":"15L","he":"33R","a":[43.69282,-79.64331],"b":[43.67081,-79.61455],"len":3368},{"le":"15R","he":"33L","a":[43.68608,-79.6527],"b":[43.66799,-79.62909],"len":2770}] }
+    ]),
+    options: Object.freeze({
+      duration: [['real', 'Real flight time'], ['30', '30 minutes'], ['60', '1 hour'], ['90', '1.5 hours'], ['120', '2 hours'], ['180', '3 hours'], ['240', '4 hours'], ['flexible', 'Flexible / Any duration']]
+    }),
+    distanceKm,
+    flightMinutes,
+    sessionSeconds,
+    formatMinutes
+  });
 })();

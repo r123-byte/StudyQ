@@ -1,112 +1,77 @@
 (() => {
-  const STORAGE_KEY = 'studyq-airways-flights-v1';
-  const data = window.StudyQAirways;
+  const STORAGE_KEY = 'studyq.airways.flight-history.v1';
+  let memoryRecords = [];
 
-  if (!data) throw new Error('Airways data must load before flight history.');
-
-  function readFlights() {
-    const stored = window.localStorage.getItem(STORAGE_KEY);
-    if (stored === null) return [];
-
-    let flights;
+  function readRecords() {
     try {
-      flights = JSON.parse(stored);
+      const saved = JSON.parse(window.localStorage.getItem(STORAGE_KEY) || '[]');
+      if (!Array.isArray(saved)) return memoryRecords;
+      memoryRecords = saved.filter(record => record && typeof record.id === 'string');
     } catch (error) {
-      console.error('[StudyQ Airways] Saved flight history is invalid JSON.', error);
-      throw new Error('Saved flight history could not be read.', { cause: error });
+      console.warn('[StudyQ Airways] Flight history could not be read:', error);
     }
-    if (!Array.isArray(flights)) {
-      throw new TypeError('Saved Airways flight history must be a list.');
-    }
-    return flights;
+    return memoryRecords;
   }
 
-  function writeFlights(flights) {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(flights));
+  function writeRecords(records) {
+    memoryRecords = records;
+    try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
+    } catch (error) {
+      console.warn('[StudyQ Airways] Flight history could not be saved:', error);
+    }
+    return records;
   }
 
-  function validateNewFlight(flight) {
-    const airportCodes = new Set(data.airports.map(airport => airport.code));
-    if (!flight || !airportCodes.has(flight.origin) || !airportCodes.has(flight.destination)
-      || flight.origin === flight.destination) {
-      throw new TypeError('A flight must have two different supported airports.');
-    }
-    if (typeof flight.duration !== 'string' || !flight.duration) {
-      throw new TypeError('A flight duration is required.');
-    }
-    if (!Number.isFinite(flight.total) || flight.total <= 0) {
-      throw new RangeError('A flight must have a positive total duration.');
-    }
-    if (flight.breaks !== undefined && (!Number.isInteger(flight.breaks) || flight.breaks < 0 || flight.breaks > 4)) {
-      throw new RangeError('A flight can have between zero and four breaks.');
-    }
+  function makeId() {
+    if (window.crypto?.randomUUID) return window.crypto.randomUUID();
+    return `flight-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
   }
 
-  function copy(record) {
-    return record ? { ...record } : record;
+  function list() {
+    return readRecords().map(record => ({ ...record }));
   }
 
-  const flights = {
-    list() {
-      return readFlights().map(copy);
-    },
-    get(id) {
-      return copy(readFlights().find(flight => flight.id === id));
-    },
-    create(details) {
-      validateNewFlight(details);
-      const current = readFlights();
-      const id = window.crypto?.randomUUID
-        ? window.crypto.randomUUID()
-        : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
-      const record = {
-        id,
-        origin: details.origin,
-        destination: details.destination,
-        duration: details.duration,
-        total: details.total,
-        breaks: details.breaks || 0,
-        elapsed: 0,
-        status: 'ongoing',
-        createdAt: Date.now(),
-        updatedAt: Date.now()
-      };
-      current.push(record);
-      writeFlights(current);
-      return copy(record);
-    },
-    update(id, changes) {
-      if (!id || !changes || typeof changes !== 'object') {
-        throw new TypeError('A flight id and update object are required.');
-      }
-      const current = readFlights();
-      const record = current.find(flight => flight.id === id);
-      if (!record) return false;
-      if (Object.hasOwn(changes, 'elapsed')
-        && (!Number.isFinite(changes.elapsed) || changes.elapsed < 0 || changes.elapsed > record.total)) {
-        throw new RangeError('Flight progress must be between zero and its total duration.');
-      }
-      if (Object.hasOwn(changes, 'status') && !['ongoing', 'completed'].includes(changes.status)) {
-        throw new TypeError('Flight status must be ongoing or completed.');
-      }
-      if (Object.keys(changes).some(key => !['elapsed', 'status'].includes(key))) {
-        throw new TypeError('Only flight progress and status can be updated.');
-      }
-      Object.assign(record, changes, { updatedAt: Date.now() });
-      writeFlights(current);
-      return true;
-    },
-    remove(id) {
-      const current = readFlights();
-      const remaining = current.filter(flight => flight.id !== id);
-      if (remaining.length === current.length) return false;
-      writeFlights(remaining);
-      return true;
-    },
-    clear() {
-      window.localStorage.removeItem(STORAGE_KEY);
-    }
-  };
+  function get(id) {
+    const record = readRecords().find(item => item.id === id);
+    return record ? { ...record } : null;
+  }
 
-  window.StudyQFlights = flights;
+  function create(values) {
+    const now = Date.now();
+    const record = {
+      id: makeId(),
+      origin: String(values.origin || ''),
+      destination: String(values.destination || ''),
+      duration: String(values.duration || '60'),
+      total: Math.max(1, Number(values.total) || 3600),
+      elapsed: Math.max(0, Number(values.elapsed) || 0),
+      status: values.status === 'completed' ? 'completed' : 'ongoing',
+      createdAt: now,
+      updatedAt: now
+    };
+    writeRecords([record, ...readRecords()]);
+    return { ...record };
+  }
+
+  function update(id, values) {
+    let updated = null;
+    const records = readRecords().map(record => {
+      if (record.id !== id) return record;
+      updated = { ...record, ...values, id: record.id, updatedAt: Date.now() };
+      return updated;
+    });
+    if (updated) writeRecords(records);
+    return updated ? { ...updated } : null;
+  }
+
+  function remove(id) {
+    writeRecords(readRecords().filter(record => record.id !== id));
+  }
+
+  function clear() {
+    writeRecords([]);
+  }
+
+  window.StudyQFlights = Object.freeze({ list, get, create, update, remove, clear });
 })();

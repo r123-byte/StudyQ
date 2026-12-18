@@ -46,8 +46,6 @@
   let shortBreakMin = 5;
   let longBreakMin = 15;
   let cycleLength = 4;
-  let breakCount = 0;          // optional breaks chosen on the booking page
-  let breakFracs = [];         // route fractions where each break happens
   let completedFocusSessions = 0;
   let mode = 'focus';
   let remainingSeconds = totalSeconds;
@@ -380,7 +378,6 @@
   }
   function flightParams(withFlight) {
     const params = new URLSearchParams({ origin: origin.code, destination: destination.code, duration: duration[0] });
-    if (breakCount) params.set('breaks', breakCount);
     if (withFlight && flightId) params.set('flight', flightId);
     return params;
   }
@@ -394,7 +391,7 @@
   function startFlightRecord() {
     if (!flights || flightId) return;
     // flights.create() returns the whole record object; resume needs its id string.
-    flightId = flights.create({ origin: origin.code, destination: destination.code, duration: duration[0], total: focusSeconds, breaks: breakCount }).id;
+    flightId = flights.create({ origin: origin.code, destination: destination.code, duration: duration[0], total: focusSeconds }).id;
     window.history.replaceState(null, '', `?${flightParams(true)}`);
   }
   function setClock() {
@@ -415,10 +412,6 @@
       : '<polygon points="6 4 20 12 6 20 6 4"></polygon>';
   }
   function phaseDuration() {
-    if (mode === 'focus' && breakFracs.length) {
-      const next = breakFracs.find(f => f * focusSeconds > focusElapsed + 1);
-      return Math.max(1, Math.round((next !== undefined ? next * focusSeconds : focusSeconds) - focusElapsed));
-    }
     return mode === 'focus' ? focusMin * 60 : (mode === 'longBreak' ? longBreakMin : shortBreakMin) * 60;
   }
   function setMode(nextMode) {
@@ -438,20 +431,13 @@
       stopTimer();
       if (mode === 'focus') {
         focusElapsed = Math.min(focusSeconds, focusElapsed + totalSeconds);
-        if (focusSeconds - focusElapsed < 2) focusElapsed = focusSeconds;
-        if (breakFracs.length && focusElapsed < focusSeconds) {
-          setMode('shortBreak');
-          status.textContent = 'Break time. The flight holds its position until you are ready to continue.';
-        } else {
-          completedFocusSessions += 1;
-          setMode(completedFocusSessions % cycleLength === 0 ? 'longBreak' : 'shortBreak');
-          status.textContent = 'Focus block complete. Take a break before the next one.';
-        }
+        completedFocusSessions += 1;
+        setMode(completedFocusSessions % cycleLength === 0 ? 'longBreak' : 'shortBreak');
+        status.textContent = 'Focus block complete. Take a break before the next one.';
       } else {
         setMode('focus');
         if (focusElapsed >= focusSeconds) {
           focusElapsed = 0;
-          if (breakFracs.length) { totalSeconds = phaseDuration(); remainingSeconds = totalSeconds; }
           status.textContent = 'Study session complete. The simulated route has reached its destination.';
         } else {
           status.textContent = 'Break complete. Start the next focus block when you are ready.';
@@ -631,28 +617,8 @@
         }, event => {
           if (event.total) console.info(`[StudyQ Airways] A320 model ${Math.round(event.loaded / event.total * 100)}% loaded`);
         }, error => {
-          console.warn('[StudyQ Airways] A320 model unavailable; using the simplified aircraft.', error);
-          try {
-            const fallback = window.StudyQPlane.createFallback(THREE);
-            model = {
-              root: fallback.root,
-              parts: { strobes: [], beacons: [], landing: [], fans: fallback.fans, gear: fallback.gear }
-            };
-            gear = fallback.gear;
-            planeScene.add(fallback.root);
-            const shadow = fallback.root.clone(true);
-            const shadowMaterial = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.24, depthWrite: false, side: THREE.DoubleSide });
-            shadow.traverse(object => { if (object.isMesh) object.material = shadowMaterial; });
-            shadow.scale.z = 0.02;
-            shadowScene.add(shadow);
-            model.shadowGear = shadow.getObjectByName('gear');
-            engineLateral = fallback.engineLateral;
-            modelReady = true;
-            mapInstance.triggerRepaint();
-          } catch (fallbackError) {
-            console.error('[StudyQ Airways] Fallback aircraft could not be created:', fallbackError);
-            showMapProblem('The aircraft model could not be loaded. Your study timer is still ready.');
-          }
+          console.error('[StudyQ Airways] A320 model failed to load:', modelUrl, error);
+          showMapProblem('The A320 model could not be loaded. Check the browser console for its file request error.');
         });
       },
       render(gl, args) {
@@ -1184,7 +1150,7 @@
     }
   }
 
-  backLink.href = `../?${new URLSearchParams({ origin: origin?.code || '', destination: destination?.code || '', duration: duration?.[0] || '60', ...(query.get('breaks') ? { breaks: query.get('breaks') } : {}) })}`;
+  backLink.href = `../?${new URLSearchParams({ origin: origin?.code || '', destination: destination?.code || '', duration: duration?.[0] || '60' })}`;
   document.getElementById('origin-city').textContent = origin?.city || '';
   document.getElementById('origin-code').textContent = origin?.code || '—';
   document.getElementById('destination-city').textContent = destination?.city || '';
@@ -1213,14 +1179,6 @@
     flightId = savedFlight.id;
     remainingSeconds = Math.max(1, totalSeconds - Math.min(totalSeconds - 1, savedFlight.elapsed || 0));
     status.textContent = 'Welcome back. Your flight is paused where you left it.';
-  }
-  // Optional breaks split the flight into equal focus blocks (only for flights of 30 minutes or more).
-  breakCount = focusSeconds >= 30 * 60 ? Math.max(0, Math.min(4, parseInt(query.get('breaks'), 10) || 0)) : 0;
-  breakFracs = Array.from({ length: breakCount }, (_, i) => (i + 1) / (breakCount + 1));
-  if (breakFracs.length) {
-    if (resumable) focusElapsed = Math.min(focusSeconds - 1, savedFlight.elapsed || 0);
-    totalSeconds = phaseDuration();
-    remainingSeconds = totalSeconds;
   }
   setClock();
   initMap();
@@ -1368,15 +1326,6 @@
     sync();
   }
   setupImmersive();
-
-  // Read-only snapshot for the live status text and the cinematic pop-ups.
-  window.StudyQSession = () => ({
-    mode, running: Boolean(interval), remaining: remainingSeconds, total: totalSeconds,
-    landed: focusElapsed >= focusSeconds - 1 && mode !== 'focus', fraction: liveFraction(),
-    dist: planeState ? planeState.dist : 0, altM: planeState ? planeState.altM : 0, flight: flightPath,
-    from: origin.city, to: destination.city, breakMin: shortBreakMin, breaks: breakCount,
-    breakNo: breakFracs.filter(f => f * focusSeconds <= focusElapsed + 1).length
-  });
 
   toggle.addEventListener('click', () => {
     if (interval) {

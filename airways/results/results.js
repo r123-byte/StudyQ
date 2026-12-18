@@ -74,6 +74,10 @@
   let pointerHeld = false;    // a mouse button / finger is down on the map
   let inputUntil = 0;         // wheel / keyboard input keeps the camera hands-off until this timestamp
   let cameraTouched = false;  // the user has moved the camera themselves
+  const CHASE_ANGLE = 30;     // fullscreen camera sits this many degrees off the plane's tail
+  let chase = true;           // false once you rotate or tilt the map yourself
+  const isImmersive = () => Boolean(document.querySelector('.study-session-layout.is-immersive'));
+  const turn = (from, to) => ((to - from + 540) % 360) - 180;
   let desiredPitch = null;    // pitch the camera should ease to (immersive mode), or null
   let onProgress = () => {};  // immersive HUD hook
   let toggleImmersive = () => {}; // opens / closes the immersive fullscreen flight (set by setupImmersive)
@@ -844,6 +848,11 @@
       if (Math.abs(pitch - desiredPitch) < 0.05) { options.pitch = desiredPitch; desiredPitch = null; }
       else options.pitch = lerp(pitch, desiredPitch, 1 - Math.exp(-dt / 0.45));
     }
+    // Cinematic chase view in fullscreen: swing round behind the plane, back to north-up outside it.
+    if (chase) {
+      const now = map.getBearing();
+      options.bearing = now + turn(now, isImmersive() ? state.heading - CHASE_ANGLE : 0) * (1 - Math.exp(-dt / 0.9));
+    }
     // Rigid once locked: the camera simply sits on the smoothly moving target every frame.
     if (lockTime >= FOLLOW_EASE) {
       map.jumpTo(options);
@@ -1067,6 +1076,15 @@
         }
       });
 
+      ['rotatestart', 'pitchstart'].forEach(type => map.on(type, event => { if (event.originalEvent) chase = false; }));
+      // Where the plane is on screen, for the engine sound.
+      window.StudyQPlaneView = () => {
+        if (!planeState) return null;
+        const width = container.clientWidth || 1;
+        const point = map.project([planeState.lng, planeState.lat]);
+        return { pan: clamp((point.x / width) * 2 - 1, -1, 1), zoom: map.getZoom() };
+      };
+
       fitRoute = (animate = true) => {
         const bounds = new maplibregl.LngLatBounds();
         const step = Math.max(1, Math.floor(flightPath.pts.length / 300));
@@ -1113,7 +1131,7 @@
         new window.ResizeObserver(() => {
           if (container.clientWidth <= 0) return;
           map.resize();
-          if (mapReady && !cameraTouched && liveFraction() <= 0 && !interval) fitRoute(false);
+          if (mapReady && !cameraTouched && !isImmersive() && liveFraction() <= 0 && !interval) fitRoute(false);
         }).observe(container);
       }
       document.getElementById('globe-reset').addEventListener('click', () => {
@@ -1259,6 +1277,14 @@
         } catch (error) { usingFallback = true; }
       }
       if (map) desiredPitch = IMMERSIVE_PITCH;
+      chase = true;
+      // Before take-off the follow camera is idle, so fly in to the plane once the screen has resized.
+      window.setTimeout(() => {
+        if (!map || !planeState || interval || liveFraction() > 0 || !isImmersive()) return;
+        desiredPitch = null;
+        map.easeTo({ center: [planeState.lng, planeState.lat], zoom: scheduledZoom(planeState), pitch: IMMERSIVE_PITCH,
+          bearing: planeState.heading - CHASE_ANGLE, duration: 2600 });
+      }, 450);
       sync();
       wake();
       resizeSoon();
@@ -1273,6 +1299,7 @@
       if (active === layout) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
       usingFallback = false;
       if (map) desiredPitch = MAP_PITCH;
+      if (map && !interval && liveFraction() <= 0) window.setTimeout(() => fitRoute(true), 450);
       resizeSoon();
     }
     toggleImmersive = () => (layout.classList.contains('is-immersive') ? exit() : enter());

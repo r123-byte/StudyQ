@@ -1159,3 +1159,7 @@ html[data-to="YYZ"] #destination-city::before, html[data-to="YYZ"] #pass-to-city
   font-size:min(calc(var(--w) * .24), calc(var(--w) * 1.2 / var(--len, 5)));
   height:calc(var(--w) * .24); line-height:calc(var(--w) * .24); white-space:nowrap;
 }
+
+/* Engine sound button: amber, so it stands apart from the camera buttons */
+.engine-sound-btn.engine-sound-btn { color:#4a2a00 !important; border-color:#fff3d1 !important; background:linear-gradient(135deg,#ffe2a1,#ffbd4a) !important; box-shadow:0 8px 22px -10px rgba(255,170,40,.85) !important; text-shadow:none !important; }
+.engine-sound-btn.engine-sound-btn[aria-pressed="false"] { color:#fff !important; border-color:rgba(255,255,255,.6) !important; background:rgba(60,45,30,.72) !important; box-shadow:none !important; }

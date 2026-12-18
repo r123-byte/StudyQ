@@ -2,19 +2,41 @@
 <html lang="nl">
 <head>
   <script src="../../js/site-navigation-state.js?v=8"></script>
+  <script>
+    // The boarding pass screen always loads with the site sidebar collapsed.
+    // The class is forced before first paint and re-asserted while the nav
+    // scripts initialise; once the user toggles it themselves, it is theirs.
+    (() => {
+      const root = document.documentElement;
+      let userTouched = false, dead = false;
+      const isToggle = t => !!(t && t.closest && t.closest('.site-sidebar-toggle'));
+      addEventListener('pointerdown', e => { if (isToggle(e.target)) userTouched = true; }, true);
+      addEventListener('click', e => { if (isToggle(e.target)) userTouched = true; }, true);
+      const force = () => { if (!userTouched && !dead) root.classList.add('site-nav-collapsed'); };
+      force();
+      document.addEventListener('DOMContentLoaded', () => requestAnimationFrame(force));
+      addEventListener('load', () => setTimeout(force, 120));
+      const obs = new MutationObserver(() => {
+        if (userTouched || dead) { obs.disconnect(); return; }
+        if (!root.classList.contains('site-nav-collapsed')) force();
+      });
+      obs.observe(root, { attributes: true, attributeFilter: ['class'] });
+      setTimeout(() => { dead = true; obs.disconnect(); }, 6000);
+    })();
+  </script>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Study Session | StudyQ Airways</title>
-  <meta name="description" content="Focus with a timer while your StudyQ Airways flight progresses.">
-  <link rel="canonical" href="https://studyq-nu.vercel.app/airways/results/">
+  <title>Boarding Pass | StudyQ Airways</title>
+  <meta name="description" content="Your StudyQ Airways boarding pass.">
+  <link rel="canonical" href="https://studyq-nu.vercel.app/airways/boarding/">
   <link rel="icon" type="image/png" href="../../favicon.png">
   <link rel="stylesheet" href="../../footer.css?v=2">
   <link rel="stylesheet" href="../../animations.css">
   <link rel="stylesheet" href="../../page-intro.css?v=5">
-  <link rel="stylesheet" href="../../language-switcher.css">
-  <link rel="stylesheet" href="../../site-navigation.css?v=14">
+  <link rel="stylesheet" href="../../language-switcher.css?v=2">
+  <link rel="stylesheet" href="../../site-navigation.css?v=15">
   <link rel="stylesheet" href="../../site-ui-consistency.css?v=11">
-  <link rel="stylesheet" href="../airways.css?v=37">
+  <link rel="stylesheet" href="../airways.css?v=41">
   <style>
     html.has-site-sidebar body { padding-left:calc(var(--site-sidebar-width) + 1.5rem) !important; background-image:none !important; }
     .top-bar .brand-icon, .top-bar .brand-mark { display:inline-flex !important; width:42px !important; height:42px !important; flex:0 0 42px !important; border:0 !important; border-radius:0 !important; background:transparent !important; box-shadow:none !important; animation:none !important; }
@@ -32,25 +54,18 @@
   <script src="../../page-intro.js?v=8" defer></script>
   <script src="../../js/language-picker.js" defer></script>
   <script src="../airways-data.js" defer></script>
-  <script src="../flight-history.js" defer></script>
-  <script type="importmap">
-    {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js"}}
-  </script>
-  <script src="./map-loader.js?v=1" type="module"></script>
-  <script src="./plane-model.js?v=6" defer></script>
-  <script src="./results.js?v=14" defer></script>
+  <script src="./boarding.js?v=7" defer></script>
   <script>
-    // Feeds the HUD progress value to the timer ring.
-    new MutationObserver(changes => {
-      for (const { target } of changes) {
-        if (target.dataset?.hud !== 'fill') continue;
-        const value = Math.min(1, (parseFloat(target.style.width) || 0) / 100);
-        target.closest('.immersive-hud').querySelector('.hud-dock').style.setProperty('--p', value);
-      }
-    }).observe(document.documentElement, { subtree: true, attributes: true, attributeFilter: ['style'] });
+    // Tells the stylesheet which country flags to show.
+    (() => {
+      const query = new URLSearchParams(location.search);
+      if (query.get('origin')) document.documentElement.dataset.from = query.get('origin');
+      if (query.get('destination')) document.documentElement.dataset.to = query.get('destination');
+    })();
   </script>
+  <script src="../airways-shell.js?v=1" defer></script>
 </head>
-<body class="boarding-page session-page">
+<body class="boarding-page">
   <div class="sky-bg" aria-hidden="true"></div>
   <svg class="liquid-glass-filter" aria-hidden="true" focusable="false">
     <filter id="calculator-glass-distortion" x="-20%" y="-20%" width="140%" height="140%">
@@ -72,7 +87,7 @@
         <div class="header-actions">
           <a href="../" class="back-link" id="back-to-search">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"></path></svg>
-            <span>Change session</span>
+            <span>Change flight</span>
           </a>
           <div class="language-switcher language-picker" id="language-picker">
             <button class="language-trigger" id="language-trigger" type="button" aria-haspopup="menu" aria-controls="language-menu" aria-expanded="false" aria-label="Language: English">
@@ -90,47 +105,96 @@
       </header>
 
       <main class="hero results-hero">
-        <h1 class="sr-only">StudyQ Airways study session</h1>
-
-        <section class="study-session-layout" aria-label="Study session">
-          <div class="globe-panel airways-panel">
-            <header class="globe-panel-heading">
-              <div>
-                <h2><span id="origin-code">—</span><span aria-hidden="true"> → </span><span id="destination-code">—</span></h2>
+        <section class="pass-section" aria-label="Boarding pass">
+          <header class="pass-heading">
+            <div class="pass-top" aria-hidden="true">
+              <svg class="pass-arc" viewBox="0 0 1300 130" preserveAspectRatio="none">
+                <defs><linearGradient id="arcG" x1="0" x2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".3" stop-color="#fff" stop-opacity=".7"/><stop offset=".5" stop-color="#fff"/><stop offset=".7" stop-color="#fff" stop-opacity=".7"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient><filter id="arcBlur"><feGaussianBlur stdDeviation="6"/></filter></defs>
+                <path d="M0 128 Q650 -30 1300 128" fill="none" stroke="url(#arcG)" stroke-width="9" filter="url(#arcBlur)" opacity=".7"/>
+                <path d="M0 128 Q650 -30 1300 128" fill="none" stroke="url(#arcG)" stroke-width="2.5"/>
+              </svg>
+              <span class="pass-badge"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5Z" transform="rotate(45 12 12)"></path></svg></span>
+            </div>
+            <h1>Your boarding pass</h1>
+            <p>Check your flight details, then head to the gate.</p>
+          </header>
+          <div class="pass-wrap" id="pass-wrap" hidden>
+            <article class="boarding-pass">
+              <div class="pass-main">
+                <div class="pass-head">
+                  <span class="pass-brand">
+                    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5Z"></path></svg>
+                    StudyQ Airways
+                  </span>
+                  <span class="pass-tag" id="pass-tag">Focus class</span>
+                </div>
+                <div class="pass-route">
+                  <div class="pass-airport"><span class="pass-code" id="pass-from-code">---</span><span class="pass-city" id="pass-from-city"></span></div>
+                  <div class="pass-path">
+                    <div class="pass-line"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5Z"></path></svg></div>
+                    <span id="pass-duration">--</span>
+                  </div>
+                  <div class="pass-airport"><span class="pass-code" id="pass-to-code">---</span><span class="pass-city" id="pass-to-city"></span></div>
+                </div>
+                <dl class="pass-grid">
+                  <div><dt>Flight</dt><dd id="pass-flight">--</dd></div>
+                  <div><dt>Date</dt><dd id="pass-date">--</dd></div>
+                  <div><dt>Departs</dt><dd id="pass-departs">--</dd></div>
+                  <div><dt>Arrives</dt><dd id="pass-arrives">--</dd></div>
+                  <div><dt>Gate</dt><dd id="pass-gate">--</dd></div>
+                  <div><dt>Seat</dt><dd id="pass-seat">--</dd></div>
+                  <div><dt>Distance</dt><dd id="pass-distance">--</dd></div>
+                  <div><dt>Boarding</dt><dd id="pass-boarding">Now</dd></div>
+                </dl>
               </div>
-              <div class="globe-actions">
-                <button class="glass-button" type="button" id="camera-toggle" aria-pressed="true"><span>Following plane</span></button>
-                <button class="glass-button globe-reset" type="button" id="globe-reset">Reset view</button>
+              <div class="pass-stub">
+                <div class="pass-stub-top">
+                  <strong id="pass-stub-route">---  →  ---</strong>
+                  <span id="pass-stub-flight">--</span>
+                </div>
+                <svg class="pass-barcode" id="pass-barcode" viewBox="0 0 200 64" preserveAspectRatio="none" role="img" aria-label="Boarding pass barcode"></svg>
+                <a class="search-button pass-go is-success" id="pass-go" href="../results/">Go</a>
               </div>
-            </header>
-            <div class="globe-stage" id="route-stage" role="region" aria-label="Interactive satellite map showing your simulated route">
-              <div class="route-map" id="route-map"></div>
-              <div class="globe-fallback" id="globe-fallback">Loading the satellite map…</div>
-            </div>
-            <div class="globe-route-caption">
-              <span id="route-progress-label">0% along route</span>
-            </div>
+            </article>
           </div>
-
-          <div class="study-session-panel airways-panel" aria-labelledby="session-title">
-            <h2 id="session-title">Ready for take-off?</h2>
-            <p class="session-route-label"><span id="origin-city"></span><span aria-hidden="true"> → </span><span id="destination-city"></span></p>
-            <div class="timer-card" id="timer-card">
-              <button class="timer-card-fullscreen" id="btn-fullscreen" type="button" aria-label="Fullscreen timer" title="Fullscreen timer">
-                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3"></path><path d="M21 8V5a2 2 0 0 0-2-2h-3"></path><path d="M3 16v3a2 2 0 0 0 2 2h3"></path><path d="M16 21h3a2 2 0 0 0 2-2v-3"></path></svg>
-              </button>
-              <div class="mode-label" id="mode-label"><svg id="mode-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v4"></path><path d="M12 18v4"></path><path d="M4.93 4.93l2.83 2.83"></path><path d="M16.24 16.24l2.83 2.83"></path><path d="M2 12h4"></path><path d="M18 12h4"></path><path d="M4.93 19.07l2.83-2.83"></path><path d="M16.24 7.76l2.83-2.83"></path></svg><span id="mode-text">Focus</span></div>
-              <div class="timer-display" id="session-time" role="timer" aria-live="off">60:00</div>
-              <div class="session-info"><div class="session-info-item"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg><span>Current time:</span><strong id="current-time">--:--</strong></div></div>
-            </div>
-            <div class="controls">
-              <button class="btn btn-primary is-success" type="button" id="btn-play"><svg id="play-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"></polygon></svg><span id="play-text">Start</span></button>
-            </div>
-            <p class="session-status" id="session-status" role="status" aria-live="polite"></p>
-          </div>
+          <p class="pass-error" id="pass-error" hidden>Choose a route first. Go back and pick two different airports.</p>
+          <div class="pass-actions"><a class="ghost-button" id="pass-back" href="../"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m17 2 4 4-4 4"></path><path d="M3 11v-1a4 4 0 0 1 4-4h14"></path><path d="m7 22-4-4 4-4"></path><path d="M21 13v1a4 4 0 0 1-4 4H3"></path></svg><span>Change flight</span></a></div>
         </section>
       </main>
     </div>
   </div>
+
+  <!-- GLOBAL FOOTER (same markup as the home page; Airways glass styling lives in airways.css) -->
+  <footer class="site-footer">
+    <div class="footer-container">
+      <div class="footer-brand">
+        <a href="../../" class="footer-logo">
+          <img src="../../logo/logo.png" width="56" height="56" alt="" loading="lazy" decoding="async">
+          <span class="brand-wordmark"><img src="../../logo/studyq-wordmark.svg" alt="StudyQ" loading="lazy" decoding="async"></span>
+        </a>
+        <p data-footer-i18n="description">Made by students, for students. Free tools to study smarter, stay focused and ace your tests.</p>
+      </div>
+      <div class="footer-links">
+        <div class="footer-col">
+          <h4 data-footer-i18n="tools">Tools</h4>
+          <a href="../../calculator/" data-footer-i18n="calculator">Grade calculator</a>
+          <a href="../../pomodoro/" data-footer-i18n="pomodoro">Pomodoro timer</a>
+          <a href="../../planner/" data-footer-i18n="planner">Test week planner</a>
+          <a href="../../vocab/" data-footer-i18n="vocab">Word trainer</a>
+          <a href="../../flashcards/" data-footer-i18n="flashcards">Flashcards</a>
+        </div>
+        <div class="footer-col">
+          <h4 data-footer-i18n="support">Support</h4>
+          <a href="../../" data-footer-i18n="home">Home</a>
+          <a href="../../contact/" data-footer-i18n="contact">Contact</a>
+          <a href="../../privacy/" data-footer-i18n="privacy">Privacy policy</a>
+        </div>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <p data-footer-i18n="copyright">&copy; 2026 StudyQ. All rights reserved.</p>
+    </div>
+  </footer>
+  <script src="../../js/footer-i18n.js"></script>
 </body>
 </html>

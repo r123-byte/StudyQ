@@ -1182,3 +1182,112 @@ html[data-to="YYZ"] #destination-city::before, html[data-to="YYZ"] #pass-to-city
   margin: 0;
   pointer-events: auto;
 }
+
+
+/* =====================================================================
+   Flight stage heading, HUD call-out, long-flight break tip, footer
+   ===================================================================== */
+
+/* Heading above the timer: its text is cross-faded by results.js */
+.session-page #session-title { display:block; min-height:1.25em; will-change:opacity,transform,filter; }
+
+/* Cinematic call-out in the fullscreen HUD when the flight enters a new stage */
+.immersive-hud .hud-callout {
+  position:absolute; z-index:3; left:50%; top:clamp(5.5rem,17vh,11rem); transform:translateX(-50%);
+  display:grid; justify-items:center; gap:.7rem; width:min(92vw,46rem); text-align:center; color:#fff;
+  pointer-events:none; opacity:0; visibility:hidden;
+}
+.immersive-hud .hud-callout.is-on { opacity:1; visibility:visible; }
+.immersive-hud .hud-callout-kicker {
+  font-size:.78rem; font-weight:700; letter-spacing:.34em; text-transform:uppercase; color:rgba(214,236,255,.92);
+  text-shadow:0 1px 14px rgba(0,10,30,.7); opacity:0;
+}
+.immersive-hud .hud-callout-title {
+  font-size:clamp(1.9rem,4.8vw,3.5rem); font-weight:500; letter-spacing:-.015em; line-height:1.1;
+  text-shadow:0 2px 28px rgba(0,10,30,.7); opacity:0;
+}
+.immersive-hud .hud-callout-line {
+  width:min(24rem,62vw); height:1px; opacity:0; transform:scaleX(0);
+  background:linear-gradient(90deg,transparent,rgba(255,255,255,.95),transparent); box-shadow:0 0 14px rgba(160,210,255,.8);
+}
+.immersive-hud .hud-callout.is-on .hud-callout-kicker { animation:calloutKicker 4.2s cubic-bezier(.16,1,.3,1) both; }
+.immersive-hud .hud-callout.is-on .hud-callout-title  { animation:calloutTitle 4.2s cubic-bezier(.16,1,.3,1) .12s both; }
+.immersive-hud .hud-callout.is-on .hud-callout-line   { animation:calloutLine 4.2s cubic-bezier(.16,1,.3,1) .05s both; }
+@keyframes calloutKicker { 0%{opacity:0;transform:translateY(10px);filter:blur(8px)} 14%{opacity:1;transform:none;filter:blur(0)} 78%{opacity:1;transform:none;filter:blur(0)} 100%{opacity:0;transform:translateY(-6px);filter:blur(6px)} }
+@keyframes calloutTitle  { 0%{opacity:0;transform:translateY(18px) scale(.96);filter:blur(14px)} 16%{opacity:1;transform:none;filter:blur(0)} 78%{opacity:1;transform:none;filter:blur(0)} 100%{opacity:0;transform:translateY(-8px) scale(1.02);filter:blur(10px)} }
+@keyframes calloutLine   { 0%{opacity:0;transform:scaleX(0)} 18%{opacity:1;transform:scaleX(1)} 78%{opacity:1;transform:scaleX(1)} 100%{opacity:0;transform:scaleX(1.1)} }
+
+/* Long-flight break tip on the booking page */
+.break-tip { display:grid; grid-template-rows:0fr; margin-top:0; transition:grid-template-rows .75s cubic-bezier(.16,1,.3,1), margin-top .75s cubic-bezier(.16,1,.3,1); }
+.break-tip.is-open { grid-template-rows:1fr; margin-top:12px; }
+.break-tip-clip { min-height:0; overflow:hidden; }
+.break-tip-card {
+  position:relative; display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:6px 16px; padding:16px 18px 14px 22px; text-align:left;
+  border:1px solid rgba(255,255,255,.96); border-radius:1.2rem; overflow:hidden;
+  background:linear-gradient(145deg, rgba(224,239,255,.62), rgba(238,247,255,.4));
+  box-shadow:inset 0 1px 2px rgba(255,255,255,.96), 0 10px 22px -16px rgba(32,92,160,.34), 0 0 0 1px rgba(61,139,218,.16);
+  -webkit-backdrop-filter:blur(18px) saturate(185%); backdrop-filter:blur(18px) saturate(185%);
+  opacity:0; transform:translateY(-16px) scale(.97); filter:blur(8px);
+  transition:opacity .55s ease, transform .8s cubic-bezier(.16,1,.3,1), filter .55s ease;
+}
+.break-tip.is-open .break-tip-card { opacity:1; transform:none; filter:none; transition-delay:.1s; }
+.break-tip-card::before { content:""; position:absolute; inset:0 auto 0 0; width:4px; background:linear-gradient(180deg,#5db1ff,#38d1a0); }
+.break-tip-icon {
+  position:relative; display:grid; place-items:center; width:46px; height:46px; border-radius:50%; color:#fff;
+  background:radial-gradient(circle at 35% 30%, #7db2ff, #3c78e0); box-shadow:0 0 0 4px rgba(93,177,255,.18), 0 8px 18px -8px rgba(30,95,167,.6);
+}
+.break-tip.is-open .break-tip-icon { animation:tipPulse 3.2s ease-in-out 1s infinite; }
+.break-tip-icon svg { width:24px; height:24px; overflow:visible; }
+.break-tip-icon .steam { stroke-dasharray:6; animation:tipSteam 2.4s ease-in-out infinite; }
+.break-tip-icon .steam:nth-of-type(2) { animation-delay:.5s; }
+.break-tip-icon .steam:nth-of-type(3) { animation-delay:1s; }
+@keyframes tipPulse { 0%,100%{box-shadow:0 0 0 4px rgba(93,177,255,.18),0 8px 18px -8px rgba(30,95,167,.6)} 50%{box-shadow:0 0 0 10px rgba(93,177,255,.06),0 8px 18px -8px rgba(30,95,167,.6)} }
+@keyframes tipSteam { 0%{stroke-dashoffset:12;opacity:0} 40%{opacity:1} 100%{stroke-dashoffset:-6;opacity:0} }
+.break-tip-copy strong { display:block; color:#0f3d6e; font-size:1rem; font-weight:800; letter-spacing:-.01em; }
+.break-tip-copy p { margin:2px 0 0; color:#4a6a86; font-size:.88rem; line-height:1.45; }
+.break-tip-action { white-space:nowrap; }
+.break-tip-action[hidden] { display:none; }
+.break-tip-track { position:relative; grid-column:1 / -1; height:40px; margin-top:8px; }
+.break-tip-track::before { content:""; position:absolute; left:0; right:0; top:8px; height:4px; border-radius:99px; background:rgba(61,139,218,.2); }
+.break-tip-track::after { content:""; position:absolute; left:0; top:8px; height:4px; width:0; border-radius:99px; background:linear-gradient(90deg,#5db1ff,#38d1a0); transition:width 1.1s cubic-bezier(.16,1,.3,1) .25s; }
+.break-tip.is-open .break-tip-track::after { width:100%; }
+.break-tip-pip {
+  position:absolute; top:0; width:20px; height:20px; margin-left:-10px; border-radius:50%; border:2px solid #fff; background:#38d1a0;
+  box-shadow:0 3px 8px -2px rgba(20,100,80,.55); transform:scale(0); transition:transform .6s cubic-bezier(.34,1.56,.64,1);
+}
+.break-tip.is-open .break-tip-pip { transform:scale(1); }
+.break-tip-end { position:absolute; top:22px; right:0; font-size:.7rem; font-weight:800; letter-spacing:.08em; text-transform:uppercase; color:#6b8aa8; }
+@media (max-width:560px) { .break-tip-card { grid-template-columns:auto minmax(0,1fr); } .break-tip-action { grid-column:1 / -1; } }
+@media (prefers-reduced-motion:reduce) {
+  .break-tip, .break-tip-card, .break-tip-pip, .break-tip-track::after { transition-duration:.01s !important; transition-delay:0s !important; }
+  .break-tip-icon, .break-tip-icon .steam { animation:none !important; }
+  .immersive-hud .hud-callout.is-on .hud-callout-kicker, .immersive-hud .hud-callout.is-on .hud-callout-title, .immersive-hud .hud-callout.is-on .hud-callout-line { animation:calloutFade 4.2s linear both; }
+  @keyframes calloutFade { 0%{opacity:0} 8%{opacity:1} 90%{opacity:1} 100%{opacity:0} }
+}
+
+/* Footer: same site footer as the home page, in the frosted blue glass of the Airways panels */
+body.boarding-page .site-footer {
+  position:relative; z-index:1; width:100%; max-width:none; margin:2rem 0 0; padding:3.25rem 3rem 1.5rem;
+  border:1px solid rgba(255,255,255,.55); border-radius:2rem;
+  background:radial-gradient(90% 60% at 0% 0%, rgba(255,255,255,.3), transparent 60%), linear-gradient(135deg, rgba(120,168,242,.55), rgba(62,108,205,.5) 60%, rgba(88,134,222,.5));
+  -webkit-backdrop-filter:blur(22px) saturate(160%); backdrop-filter:blur(22px) saturate(160%);
+  box-shadow:inset 0 1px 1px rgba(255,255,255,.7), 0 0 0 1px rgba(255,255,255,.12), 0 26px 34px -12px rgba(8,28,80,.4);
+}
+body.boarding-page .site-footer::before { display:none; }
+body.boarding-page .footer-logo, body.boarding-page .footer-logo span { color:#fff; }
+body.boarding-page .footer-brand p { color:rgba(255,255,255,.88); text-shadow:0 1px 10px rgba(10,35,90,.35); }
+body.boarding-page .footer-col h4 { color:#fff; text-shadow:0 1px 10px rgba(10,35,90,.35); }
+body.boarding-page .footer-col a { position:relative; z-index:1; color:rgba(255,255,255,.92); transform:none; transition:color .25s ease; }
+body.boarding-page .footer-col a::before {
+  content:""; position:absolute; z-index:-1; inset:-.35rem -.85rem; border-radius:999px; pointer-events:none;
+  background:rgba(255,255,255,.2); border:1px solid rgba(255,255,255,.55);
+  -webkit-backdrop-filter:blur(12px) saturate(180%); backdrop-filter:blur(12px) saturate(180%);
+  box-shadow:inset 0 1px 2px rgba(255,255,255,.6), 0 6px 16px -4px rgba(8,28,80,.35);
+  opacity:0; transform:scale(.85); transition:opacity .3s ease, transform .3s cubic-bezier(.34,1.56,.64,1);
+}
+body.boarding-page .footer-col a:hover, body.boarding-page .footer-col a:focus-visible { color:#fff; transform:none; outline:none; }
+body.boarding-page .footer-col a:hover::before, body.boarding-page .footer-col a:focus-visible::before { opacity:1; transform:scale(1); }
+body.boarding-page .footer-bottom { border-top-color:rgba(255,255,255,.28); }
+body.boarding-page .footer-bottom p { color:rgba(255,255,255,.82); }
+@media (max-width:760px) { body.boarding-page .site-footer { padding:2.25rem 1.25rem 1.25rem; border-radius:1.5rem; margin-top:1.25rem; } }
+@media (prefers-reduced-transparency:reduce) { body.boarding-page .site-footer { -webkit-backdrop-filter:none; backdrop-filter:none; background:rgba(62,108,205,.92); } }

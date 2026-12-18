@@ -24,7 +24,6 @@
   const customMinutes = !standardDuration && /^\d+$/.test(durationValue || '') ? Number(durationValue) : null;
   const duration = standardDuration || (customMinutes !== null ? [durationValue, `Custom · ${data.formatMinutes(customMinutes)}`] : null);
   const breakValue = data.normalizeBreaks(query.get('breaks'));
-  const FOCUS_BLOCK_SECONDS = 20 * 60;
   const backLink = document.getElementById('back-to-search');
   const clock = document.getElementById('session-time');
   const status = document.getElementById('session-status');
@@ -44,9 +43,9 @@
   let totalSeconds = 60 * 60;
   let focusSeconds = totalSeconds;
   let focusElapsed = 0;
+  let focusMin = focusSeconds / 60;
   let shortBreakMin = breakValue === 'off' ? 0 : Number(breakValue);
-  let longBreakMin = breakValue === 'off' ? 0 : Math.min(90, Number(breakValue) * 3);
-  let breakNotice = null;
+  let longBreakMin = breakValue === 'off' ? 0 : Number(breakValue) * 3;
   let cycleLength = 4;
   let completedFocusSessions = 0;
   let mode = 'focus';
@@ -58,8 +57,6 @@
   let mapReady = false;
   let flightPath = null;
   let planeState = null;
-  let previousPlaneDistance = null;
-  let landingSmokeShown = false;
   let currentFraction = 0;
   let fitRoute = () => {};
   let fitCam = null;
@@ -76,13 +73,68 @@
   let pointerHeld = false;    // a mouse button / finger is down on the map
   let inputUntil = 0;         // wheel / keyboard input keeps the camera hands-off until this timestamp
   let cameraTouched = false;  // the user has moved the camera themselves
-  const CHASE_ANGLE = 30;     // fullscreen camera sits this many degrees off the plane's tail
-  let chase = true;           // false once you rotate or tilt the map yourself
-  const isImmersive = () => Boolean(document.querySelector('.study-session-layout.is-immersive'));
-  const turn = (from, to) => ((to - from + 540) % 360) - 180;
   let desiredPitch = null;    // pitch the camera should ease to (immersive mode), or null
   let onProgress = () => {};  // immersive HUD hook
   let toggleImmersive = () => {}; // opens / closes the immersive fullscreen flight (set by setupImmersive)
+
+
+  // ── Flight stage: the heading above the timer follows the flight ─────
+  const sessionTitle = document.getElementById('session-title');
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  let stageKey = '';
+  let currentStage = null;
+  let onStage = () => {};     // immersive HUD hook (set by setupImmersive)
+
+  function computeStage() {
+    const city = destination.city;
+    if (currentFraction >= 1) return { key: 'arrived', title: `Welcome to ${city}`, short: 'Arrived', kicker: 'You have landed', callout: `Welcome to ${city}` };
+    if (mode !== 'focus') {
+      const long = mode === 'longBreak';
+      return { key: 'break', title: long ? 'Long layover' : 'Short layover', short: long ? 'Long break' : 'Short break', kicker: 'Break time', callout: 'Stretch your legs' };
+    }
+    if (currentFraction <= 0 && !interval) return { key: 'ready', title: 'Ready for take-off?', short: 'Focus' };
+    // Without a flight path (map still loading or failed) the stage is estimated from the timer alone.
+    const d = flightPath ? distanceAt(currentFraction) : null;
+    if (d === null) {
+      const f = currentFraction;
+      const key = f < 0.05 ? 'takeoff' : f < 0.15 ? 'climb' : f < 0.85 ? 'cruise' : f < 0.97 ? 'descent' : 'landing';
+      return { takeoff: { key, title: 'Taking off', short: 'Taking off' }, climb: { key, title: 'Climbing', short: 'Climbing' }, cruise: { key, title: 'Cruising', short: 'Cruising' }, descent: { key, title: 'Get ready for landing', short: 'Final approach' }, landing: { key, title: 'Landing', short: 'Landing' } }[key];
+    }
+    if (d < flightPath.dLift) return { key: 'takeoff', title: 'Taking off', short: 'Taking off', kicker: 'Cleared for take-off', callout: 'Taking off' };
+    if (d < flightPath.dD) return { key: 'climb', title: 'Climbing', short: 'Climbing', kicker: 'Gear up', callout: 'Climbing to cruise' };
+    if (d < flightPath.dE) return { key: 'cruise', title: 'Cruising', short: 'Cruising', kicker: 'Cruising altitude', callout: 'Settle in and focus' };
+    if (d < flightPath.dTouch) return { key: 'descent', title: 'Get ready for landing', short: 'Final approach', kicker: 'Descending', callout: 'Get ready for landing' };
+    return { key: 'landing', title: 'Landing', short: 'Landing', kicker: 'Touchdown', callout: 'Landing' };
+  }
+
+  // Cross-fades the heading text with a soft blur and a small vertical slide.
+  function swapText(el, text, animate) {
+    el.getAnimations().forEach(a => a.cancel());
+    if (!animate || reduceMotion.matches || !el.animate) { el.textContent = text; return; }
+    const leave = el.animate(
+      [{ opacity: 1, transform: 'translateY(0)', filter: 'blur(0)' }, { opacity: 0, transform: 'translateY(-10px)', filter: 'blur(6px)' }],
+      { duration: 240, easing: 'cubic-bezier(.4,0,1,1)', fill: 'forwards' }
+    );
+    leave.onfinish = () => {
+      el.textContent = text;
+      el.animate(
+        [{ opacity: 0, transform: 'translateY(12px)', filter: 'blur(8px)' }, { opacity: 1, transform: 'translateY(0)', filter: 'blur(0)' }],
+        { duration: 620, easing: 'cubic-bezier(.16,1,.3,1)' }
+      );
+      leave.cancel();
+    };
+  }
+
+  function updateStage() {
+    const next = computeStage();
+    if (!next || next.key === stageKey) return;
+    const first = !stageKey;
+    stageKey = next.key;
+    currentStage = next;
+    document.body.dataset.stage = next.key;
+    swapText(sessionTitle, next.title, !first);
+    onStage(next, first);
+  }
 
   function formatTime(seconds) {
     const hours = Math.floor(seconds / 3600);
@@ -310,13 +362,14 @@
       });
     }
 
-    // Time split. Take-off gets a short, punchy slice capped at 90 seconds, then eases
-    // into cruise during the first part of the cruise window (see distanceAt). Landing
-    // keeps its own slice, and cruise speed fits the remaining time so the plane arrives
-    // exactly when the timer ends.
+    // Time split. The take-off gets a short, punchy slice: its length is solved so the
+    // plane finishes the climb at twice its cruise speed, then eases down into cruise
+    // during the first part of the cruise window (see distanceAt). Landing keeps its own
+    // slice, and the cruise speed follows from the time that is left, so the plane always
+    // arrives exactly when the timer ends.
     const t3 = clamp(clamp(focusSeconds * 0.11, 150, 420) / focusSeconds, 0.001, 0.22) * focusSeconds;
     const dCruise = Math.max(1, dE - dD);
-    const t1 = clamp((1.6 * dD * (focusSeconds - t3)) / (2 * dCruise + 1.6 * dD), 20, Math.min(90, focusSeconds * 0.18));
+    const t1 = clamp((1.6 * dD * (focusSeconds - t3)) / (2 * dCruise + 1.6 * dD), 20, focusSeconds * 0.18);
     const w1 = t1 / focusSeconds;
     const w3 = t3 / focusSeconds;
     const cruiseSeconds = Math.max(1, focusSeconds - t1 - t3);
@@ -406,45 +459,17 @@
     const routeElapsed = Math.min(focusSeconds, focusElapsed + (mode === 'focus' ? totalSeconds - remainingSeconds : 0));
     updateMap(routeElapsed / focusSeconds);
     persistFlight(routeElapsed);
+    if (origin && destination) updateStage();
     const now = new Date();
     currentTime.textContent = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
     const running = Boolean(interval);
     playText.textContent = running ? 'Pause' : remainingSeconds < totalSeconds ? 'Resume' : 'Start';
-    if (breakNotice && !breakNotice.hidden) {
-      breakNotice.querySelector('[data-break="time"]').textContent = timeText;
-      breakNotice.querySelector('[data-break="mode"]').textContent = modeText.textContent;
-      breakNotice.querySelector('[data-break="go"]').textContent = running ? 'Pause' : remainingSeconds < totalSeconds ? 'Resume break' : 'Start break';
-    }
     playIcon.innerHTML = running
       ? '<rect x="6" y="4" width="4" height="16"></rect><rect x="14" y="4" width="4" height="16"></rect>'
       : '<polygon points="6 4 20 12 6 20 6 4"></polygon>';
   }
-  // Breaks are inserted only on flights longer than 20 minutes, after every 20 minutes of focus.
-  function breaksActive() {
-    return shortBreakMin > 0 && focusSeconds > FOCUS_BLOCK_SECONDS;
-  }
-  function parkedOnBreak() {
-    return breaksActive() && focusElapsed > 0 && focusElapsed < focusSeconds && focusElapsed % FOCUS_BLOCK_SECONDS === 0;
-  }
   function phaseDuration() {
-    if (mode !== 'focus') return (mode === 'longBreak' ? longBreakMin : shortBreakMin) * 60;
-    const left = Math.max(0, focusSeconds - focusElapsed);
-    if (!breaksActive()) return left;
-    const into = focusElapsed % FOCUS_BLOCK_SECONDS;
-    const leftInBlock = into === 0 ? FOCUS_BLOCK_SECONDS : FOCUS_BLOCK_SECONDS - into;
-    return Math.min(leftInBlock, left);
-  }
-  function showBreakNotice() {
-    if (!breakNotice || mode === 'focus') return;
-    const minutes = mode === 'longBreak' ? longBreakMin : shortBreakMin;
-    breakNotice.querySelector('[data-break="title"]').textContent = mode === 'longBreak' ? 'Time for a longer break' : 'Time for a break';
-    breakNotice.querySelector('[data-break="note"]').textContent = `Focus block complete. The flight holds for ${minutes} minute${minutes === 1 ? '' : 's'} while you rest.`;
-    breakNotice.hidden = false;
-    setClock();
-    breakNotice.querySelector('[data-break="go"]').focus({ preventScroll: true });
-  }
-  function hideBreakNotice() {
-    if (breakNotice) breakNotice.hidden = true;
+    return mode === 'focus' ? focusMin * 60 : (mode === 'longBreak' ? longBreakMin : shortBreakMin) * 60;
   }
   function setMode(nextMode) {
     mode = nextMode;
@@ -464,22 +489,18 @@
       if (mode === 'focus') {
         focusElapsed = Math.min(focusSeconds, focusElapsed + totalSeconds);
         completedFocusSessions += 1;
-        if (!breaksActive() || focusElapsed >= focusSeconds) {
-          focusElapsed = focusSeconds;
+        if (breakValue === 'off') {
           setMode('focus');
-          hideBreakNotice();
+          focusElapsed = focusSeconds;
           status.textContent = 'Study session complete. The simulated route has reached its destination.';
         } else {
           setMode(completedFocusSessions % cycleLength === 0 ? 'longBreak' : 'shortBreak');
           status.textContent = 'Focus block complete. Take a break before the next one.';
-          showBreakNotice();
         }
       } else {
-        hideBreakNotice();
         setMode('focus');
         if (focusElapsed >= focusSeconds) {
-          focusElapsed = focusSeconds;
-          setMode('focus');
+          focusElapsed = 0;
           status.textContent = 'Study session complete. The simulated route has reached its destination.';
         } else {
           status.textContent = 'Break complete. Start the next focus block when you are ready.';
@@ -800,18 +821,6 @@
     fallback.textContent = message;
   }
 
-  function showLandingSmoke() {
-    const touchdown = stateAtDistance(flightPath.dTouch);
-    const smoke = document.createElement('div');
-    smoke.className = 'landing-smoke';
-    smoke.setAttribute('aria-hidden', 'true');
-    for (let index = 0; index < 6; index += 1) smoke.append(document.createElement('span'));
-    const marker = new mapLibs.maplibregl.Marker({ element: smoke, anchor: 'bottom' })
-      .setLngLat([touchdown.lng, touchdown.lat])
-      .addTo(map);
-    window.setTimeout(() => marker.remove(), 1850);
-  }
-
   // ── Camera, lines and animation loop ─────────────────────────────────
   // Follow easing: one shared time constant for centre AND zoom (the old version used two,
   // so the zoom chased the centre and the camera oscillated). After a short ease the camera
@@ -889,11 +898,6 @@
       const pitch = map.getPitch();
       if (Math.abs(pitch - desiredPitch) < 0.05) { options.pitch = desiredPitch; desiredPitch = null; }
       else options.pitch = lerp(pitch, desiredPitch, 1 - Math.exp(-dt / 0.45));
-    }
-    // Cinematic chase view in fullscreen: swing round behind the plane, back to north-up outside it.
-    if (chase) {
-      const now = map.getBearing();
-      options.bearing = now + turn(now, isImmersive() ? state.heading - CHASE_ANGLE : 0) * (1 - Math.exp(-dt / 0.9));
     }
     // Rigid once locked: the camera simply sits on the smoothly moving target every frame.
     if (lockTime >= FOLLOW_EASE) {
@@ -1002,12 +1006,6 @@
     currentFraction = fraction;
     setProgressLabel(fraction);
     planeState = stateAtDistance(distanceAt(fraction));
-    if (!landingSmokeShown && previousPlaneDistance !== null &&
-        previousPlaneDistance < flightPath.dTouch && planeState.dist >= flightPath.dTouch) {
-      landingSmokeShown = true;
-      showLandingSmoke();
-    }
-    previousPlaneDistance = planeState.dist;
     prefetchAhead(fraction, now);
     followCamera(fraction, planeState, dt);
     if (desiredPitch !== null && !userGesture && !pointerHeld && cameraIsFree(fraction)) {
@@ -1036,6 +1034,7 @@
       if (!maplibregl || !mapLibs.THREE) throw new Error('Map dependencies unavailable');
 
       flightPath = buildFlightPath();
+      updateStage();
       const container = document.getElementById('route-map');
       const start = flightPath.pts[0];
       const lineFeature = coords => ({ type: 'Feature', geometry: { type: 'LineString', coordinates: coords }, properties: {} });
@@ -1118,16 +1117,6 @@
         }
       });
 
-      ['rotatestart', 'pitchstart'].forEach(type => map.on(type, event => { if (event.originalEvent) chase = false; }));
-      // Where the plane is on screen, for the engine sound.
-      window.StudyQPlaneView = () => {
-        if (!planeState) return null;
-        const width = container.clientWidth || 1;
-        const point = map.project([planeState.lng, planeState.lat]);
-        const { dLift, dD, dE, dTouch, end } = flightPath;
-        return { pan: clamp((point.x / width) * 2 - 1, -1, 1), zoom: map.getZoom(), dist: planeState.dist, flight: { dLift, dD, dE, dTouch, end } };
-      };
-
       fitRoute = (animate = true) => {
         const bounds = new maplibregl.LngLatBounds();
         const step = Math.max(1, Math.floor(flightPath.pts.length / 300));
@@ -1174,7 +1163,7 @@
         new window.ResizeObserver(() => {
           if (container.clientWidth <= 0) return;
           map.resize();
-          if (mapReady && !cameraTouched && !isImmersive() && liveFraction() <= 0 && !interval) fitRoute(false);
+          if (mapReady && !cameraTouched && liveFraction() <= 0 && !interval) fitRoute(false);
         }).observe(container);
       }
       document.getElementById('globe-reset').addEventListener('click', () => {
@@ -1217,16 +1206,13 @@
   // progress shown on the previous-flights tab even if the estimate changed in the meantime.
   if (resumable && savedFlight.total > 0) totalSeconds = savedFlight.total;
   focusSeconds = totalSeconds;
-  focusElapsed = 0;
+  focusMin = focusSeconds / 60;
+  remainingSeconds = totalSeconds;
   if (resumable) {
     flightId = savedFlight.id;
-    focusElapsed = Math.min(Math.max(0, savedFlight.elapsed || 0), Math.max(0, focusSeconds - 1));
-    completedFocusSessions = breaksActive() ? Math.floor(focusElapsed / FOCUS_BLOCK_SECONDS) : 0;
+    remainingSeconds = Math.max(1, totalSeconds - Math.min(totalSeconds - 1, savedFlight.elapsed || 0));
     status.textContent = 'Welcome back. Your flight is paused where you left it.';
-  } else if (breaksActive()) {
-    status.textContent = `Breaks of ${shortBreakMin} min start every 20 minutes of focus.`;
   }
-  setMode(parkedOnBreak() ? (completedFocusSessions % cycleLength === 0 ? 'longBreak' : 'shortBreak') : 'focus');
   setClock();
   initMap();
 
@@ -1276,6 +1262,7 @@
         <div class="hud-time" data-hud="time" aria-hidden="true">--:--</div>
         <button class="hud-play hud-fade search-button" type="button" data-hud="play"><svg viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true" data-hud="play-icon"></svg><span data-hud="play-text">Start</span></button>
       </div>
+      <div class="hud-callout" data-hud="callout" role="status" aria-live="polite"><span class="hud-callout-kicker" data-hud="callout-kicker"></span><strong class="hud-callout-title" data-hud="callout-title"></strong><span class="hud-callout-line" aria-hidden="true"></span></div>
       <div class="hud-progress" aria-hidden="true"><span class="hud-progress-fill" data-hud="fill"></span></div>`;
     layout.append(hud);
     const q = name => hud.querySelector(`[data-hud="${name}"]`);
@@ -1284,7 +1271,7 @@
     let lastPlay = '';
     const sync = () => {
       q('time').textContent = clock.textContent;
-      q('mode').textContent = modeText.textContent;
+      q('mode').textContent = mode === 'focus' && currentStage ? currentStage.short : modeText.textContent;
       q('play-text').textContent = playText.textContent;
       q('play-icon').innerHTML = playIcon.innerHTML;
       q('follow').textContent = cameraToggle.querySelector('span').textContent;
@@ -1295,6 +1282,21 @@
     [clock, modeText, playText, playIcon].forEach(el => observer.observe(el, { childList: true, characterData: true, subtree: true }));
     observer.observe(cameraToggle, { attributes: true, childList: true, characterData: true, subtree: true });
     onProgress = pct => { q('pct').textContent = `${pct}% along route`; q('fill').style.width = `${pct}%`; };
+
+    // Cinematic call-out when the flight enters a new stage (fullscreen only).
+    let calloutTimer;
+    const callout = q('callout');
+    onStage = (stage, first) => {
+      sync();
+      if (first || !stage.callout || !layout.classList.contains('is-immersive')) return;
+      q('callout-kicker').textContent = stage.kicker || '';
+      q('callout-title').textContent = stage.callout;
+      callout.classList.remove('is-on');
+      void callout.offsetWidth; // restart the animation
+      callout.classList.add('is-on');
+      window.clearTimeout(calloutTimer);
+      calloutTimer = window.setTimeout(() => callout.classList.remove('is-on'), 4200);
+    };
 
     // Auto-hide: while a flight is running the HUD fades to just the clock after a few quiet seconds.
     let idleTimer;
@@ -1325,14 +1327,6 @@
         } catch (error) { usingFallback = true; }
       }
       if (map) desiredPitch = IMMERSIVE_PITCH;
-      chase = true;
-      // Before take-off the follow camera is idle, so fly in to the plane once the screen has resized.
-      window.setTimeout(() => {
-        if (!map || !planeState || interval || liveFraction() > 0 || !isImmersive()) return;
-        desiredPitch = null;
-        map.easeTo({ center: [planeState.lng, planeState.lat], zoom: scheduledZoom(planeState), pitch: IMMERSIVE_PITCH,
-          bearing: planeState.heading - CHASE_ANGLE, duration: 2600 });
-      }, 450);
       sync();
       wake();
       resizeSoon();
@@ -1347,7 +1341,6 @@
       if (active === layout) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
       usingFallback = false;
       if (map) desiredPitch = MAP_PITCH;
-      if (map && !interval && liveFraction() <= 0) window.setTimeout(() => fitRoute(true), 450);
       resizeSoon();
     }
     toggleImmersive = () => (layout.classList.contains('is-immersive') ? exit() : enter());
@@ -1374,49 +1367,7 @@
   }
   setupImmersive();
 
-  // Same session panel as the page, shown over the normal layout and inside the fullscreen map.
-  function setupBreakNotice() {
-    const layout = document.querySelector('.study-session-layout');
-    if (!layout) return;
-    const notice = document.createElement('div');
-    notice.className = 'break-notice';
-    notice.hidden = true;
-    notice.setAttribute('role', 'dialog');
-    notice.setAttribute('aria-modal', 'true');
-    notice.setAttribute('aria-labelledby', 'break-notice-title');
-    notice.innerHTML = `
-      <div class="airways-panel study-session-panel">
-        <h2 id="break-notice-title" data-break="title">Time for a break</h2>
-        <p class="session-route-label" data-break="note">Focus block complete. The flight holds while you rest.</p>
-        <div class="timer-card">
-          <div class="mode-label"><span data-break="mode">Short break</span></div>
-          <div class="timer-display" data-break="time">05:00</div>
-        </div>
-        <div class="controls">
-          <button class="btn btn-primary" type="button" data-break="go">Start break</button>
-          <button class="btn btn-skip" type="button" data-break="skip">Skip break</button>
-        </div>
-      </div>`;
-    layout.append(notice);
-    breakNotice = notice;
-    notice.querySelector('[data-break="go"]').addEventListener('click', () => toggle.click());
-    notice.querySelector('[data-break="skip"]').addEventListener('click', () => {
-      if (mode === 'focus') return;
-      stopTimer();
-      hideBreakNotice();
-      setMode('focus');
-      status.textContent = 'Break skipped. Start the next focus block when you are ready.';
-      setClock();
-    });
-    if (mode !== 'focus') showBreakNotice();
-  }
-  setupBreakNotice();
-
   toggle.addEventListener('click', () => {
-    if (mode === 'focus' && focusElapsed >= focusSeconds && remainingSeconds === 0) {
-      status.textContent = 'Study session complete. The simulated route has reached its destination.';
-      return;
-    }
     if (interval) {
       remainingSeconds = Math.max(0, Math.ceil((endAt - Date.now()) / 1000));
       stopTimer();

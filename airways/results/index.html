@@ -12,9 +12,9 @@
   <link rel="stylesheet" href="../../animations.css">
   <link rel="stylesheet" href="../../page-intro.css?v=5">
   <link rel="stylesheet" href="../../language-switcher.css?v=2">
-  <link rel="stylesheet" href="../../site-navigation.css?v=14">
+  <link rel="stylesheet" href="../../site-navigation.css?v=15">
   <link rel="stylesheet" href="../../site-ui-consistency.css?v=11">
-  <link rel="stylesheet" href="../airways.css?v=40">
+  <link rel="stylesheet" href="../airways.css?v=41">
   <style>
     html.has-site-sidebar body { padding-left:calc(var(--site-sidebar-width) + 1.5rem) !important; background-image:none !important; }
     .top-bar .brand-icon, .top-bar .brand-mark { display:inline-flex !important; width:42px !important; height:42px !important; flex:0 0 42px !important; border:0 !important; border-radius:0 !important; background:transparent !important; box-shadow:none !important; animation:none !important; }
@@ -38,7 +38,7 @@
   </script>
   <script src="./map-loader.js?v=1" type="module"></script>
   <script src="./plane-model.js?v=6" defer></script>
-  <script src="./results.js?v=16" defer></script>
+  <script src="./results.js?v=17" defer></script>
   <script src="./engine-sound.js?v=4" defer></script>
   <script>
     // Feeds the HUD progress value to the timer ring.
@@ -58,6 +58,7 @@
       if (query.get('destination')) document.documentElement.dataset.to = query.get('destination');
     })();
   </script>
+  <script src="../airways-shell.js?v=1" defer></script>
 </head>
 <body class="boarding-page session-page">
   <div class="sky-bg" aria-hidden="true"></div>
@@ -141,5 +142,38 @@
       </main>
     </div>
   </div>
+
+  <!-- GLOBAL FOOTER (same markup as the home page; Airways glass styling lives in airways.css) -->
+  <footer class="site-footer">
+    <div class="footer-container">
+      <div class="footer-brand">
+        <a href="../../" class="footer-logo">
+          <img src="../../logo/logo.png" width="56" height="56" alt="" loading="lazy" decoding="async">
+          <span class="brand-wordmark"><img src="../../logo/studyq-wordmark.svg" alt="StudyQ" loading="lazy" decoding="async"></span>
+        </a>
+        <p data-footer-i18n="description">Made by students, for students. Free tools to study smarter, stay focused and ace your tests.</p>
+      </div>
+      <div class="footer-links">
+        <div class="footer-col">
+          <h4 data-footer-i18n="tools">Tools</h4>
+          <a href="../../calculator/" data-footer-i18n="calculator">Grade calculator</a>
+          <a href="../../pomodoro/" data-footer-i18n="pomodoro">Pomodoro timer</a>
+          <a href="../../planner/" data-footer-i18n="planner">Test week planner</a>
+          <a href="../../vocab/" data-footer-i18n="vocab">Word trainer</a>
+          <a href="../../flashcards/" data-footer-i18n="flashcards">Flashcards</a>
+        </div>
+        <div class="footer-col">
+          <h4 data-footer-i18n="support">Support</h4>
+          <a href="../../" data-footer-i18n="home">Home</a>
+          <a href="../../contact/" data-footer-i18n="contact">Contact</a>
+          <a href="../../privacy/" data-footer-i18n="privacy">Privacy policy</a>
+        </div>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <p data-footer-i18n="copyright">&copy; 2026 StudyQ. All rights reserved.</p>
+    </div>
+  </footer>
+  <script src="../../js/footer-i18n.js"></script>
 </body>
 </html>

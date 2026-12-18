@@ -14,9 +14,9 @@
   <link rel="stylesheet" href="../animations.css">
   <link rel="stylesheet" href="../page-intro.css?v=5">
   <link rel="stylesheet" href="../language-switcher.css?v=2">
-  <link rel="stylesheet" href="../site-navigation.css?v=14">
+  <link rel="stylesheet" href="../site-navigation.css?v=15">
   <link rel="stylesheet" href="../site-ui-consistency.css?v=11">
-  <link rel="stylesheet" href="./airways.css?v=38">
+  <link rel="stylesheet" href="./airways.css?v=41">
   <style>
     html.has-site-sidebar body { padding-left:calc(var(--site-sidebar-width) + 1.5rem) !important; background-image:none !important; }
     .top-bar .brand-icon, .top-bar .brand-mark { display:inline-flex !important; width:42px !important; height:42px !important; flex:0 0 42px !important; border:0 !important; border-radius:0 !important; background:transparent !important; box-shadow:none !important; animation:none !important; }
@@ -47,6 +47,7 @@
   <script src="../page-intro.js?v=8" defer></script>
   <script src="../js/language-picker.js" defer></script>
   
+  <script src="./airways-shell.js?v=1" defer></script>
 </head>
 <body class="boarding-page booking-page">
   <div class="sky-bg" aria-hidden="true"></div>
@@ -196,6 +197,24 @@
             </div>
           </div>
 
+
+          <!-- Long-flight tip: slides in when the focus time is over 30 minutes -->
+          <div class="break-tip" id="break-tip" aria-live="polite" inert>
+            <div class="break-tip-clip">
+              <div class="break-tip-card">
+                <span class="break-tip-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 8h1a4 4 0 0 1 0 8h-1"></path><path d="M3 8h14v8a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z"></path><path class="steam" d="M7 2v2"></path><path class="steam" d="M11 2v2"></path><path class="steam" d="M15 2v2"></path></svg>
+                </span>
+                <div class="break-tip-copy">
+                  <strong id="break-tip-title">That is a long flight</strong>
+                  <p id="break-tip-text"></p>
+                </div>
+                <button type="button" class="glass-button break-tip-action" id="break-tip-action" hidden>Turn on 5 min breaks</button>
+                <div class="break-tip-track" id="break-tip-track" aria-hidden="true"><span class="break-tip-end">Landing</span></div>
+              </div>
+            </div>
+          </div>
+
           <!-- Row 3: Actions & Status -->
           <div class="form-bottom">
             <div class="actions">
@@ -223,6 +242,39 @@
       </main>
     </div>
   </div>
+
+  <!-- GLOBAL FOOTER (same markup as the home page; Airways glass styling lives in airways.css) -->
+  <footer class="site-footer">
+    <div class="footer-container">
+      <div class="footer-brand">
+        <a href="../" class="footer-logo">
+          <img src="../logo/logo.png" width="56" height="56" alt="" loading="lazy" decoding="async">
+          <span class="brand-wordmark"><img src="../logo/studyq-wordmark.svg" alt="StudyQ" loading="lazy" decoding="async"></span>
+        </a>
+        <p data-footer-i18n="description">Made by students, for students. Free tools to study smarter, stay focused and ace your tests.</p>
+      </div>
+      <div class="footer-links">
+        <div class="footer-col">
+          <h4 data-footer-i18n="tools">Tools</h4>
+          <a href="../calculator/" data-footer-i18n="calculator">Grade calculator</a>
+          <a href="../pomodoro/" data-footer-i18n="pomodoro">Pomodoro timer</a>
+          <a href="../planner/" data-footer-i18n="planner">Test week planner</a>
+          <a href="../vocab/" data-footer-i18n="vocab">Word trainer</a>
+          <a href="../flashcards/" data-footer-i18n="flashcards">Flashcards</a>
+        </div>
+        <div class="footer-col">
+          <h4 data-footer-i18n="support">Support</h4>
+          <a href="../" data-footer-i18n="home">Home</a>
+          <a href="../contact/" data-footer-i18n="contact">Contact</a>
+          <a href="../privacy/" data-footer-i18n="privacy">Privacy policy</a>
+        </div>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <p data-footer-i18n="copyright">&copy; 2026 StudyQ. All rights reserved.</p>
+    </div>
+  </footer>
+  <script src="../js/footer-i18n.js"></script>
 
   <script src="./airways-data.js"></script>
   <script src="./flight-history.js"></script>
@@ -265,6 +317,58 @@
     const widgets=[...document.querySelectorAll('.custom-select')];
     const closeTokens=new WeakMap();
 
+
+    // ── Long-flight break tip ────────────────────────────────────────────
+    const tipEl=document.getElementById('break-tip');
+    const tipTitle=document.getElementById('break-tip-title');
+    const tipText=document.getElementById('break-tip-text');
+    const tipAction=document.getElementById('break-tip-action');
+    const tipTrack=document.getElementById('break-tip-track');
+    const LONG_FLIGHT_MINUTES=30;
+    let tipStops=0;
+    function focusMinutes(){
+      if(state.duration==='custom')return state.customMinutes||0;
+      if(state.duration==='flexible')return 0;
+      if(state.duration==='real'){
+        const a=airports.find(x=>x.code===state.origin);
+        const b=airports.find(x=>x.code===state.destination);
+        return a&&b&&a.code!==b.code?window.StudyQAirways.flightMinutes(a,b):0;
+      }
+      return Number(state.duration)||0;
+    }
+    function updateBreakTip(){
+      if(!tipEl)return;
+      const minutes=focusMinutes();
+      const open=minutes>LONG_FLIGHT_MINUTES;
+      if(open){
+        const breaksOff=state.breaks==='off';
+        tipTitle.textContent=`${window.StudyQAirways.formatMinutes(minutes)} is a long flight`;
+        tipText.textContent=breaksOff
+          ? 'Breaks are switched off. For a session this long, a short break in between keeps you sharp all the way to landing.'
+          : 'Take a short break in between. A few minutes away from the screen helps you stay focused until landing.';
+        tipAction.hidden=!breaksOff;
+        const stops=Math.min(6,Math.max(1,Math.ceil(minutes/45)-1));
+        if(stops!==tipStops){
+          tipStops=stops;
+          tipTrack.querySelectorAll('.break-tip-pip').forEach(p=>p.remove());
+          for(let i=1;i<=stops;i++){
+            const pip=document.createElement('span');
+            pip.className='break-tip-pip';
+            pip.style.left=`${i/(stops+1)*92}%`;
+            pip.style.transitionDelay=`${.45+i*.12}s`;
+            tipTrack.append(pip);
+          }
+        }
+      }
+      tipEl.classList.toggle('is-open',open);
+      tipEl.toggleAttribute('inert',!open);
+    }
+    tipAction.addEventListener('click',()=>{
+      choose(document.querySelector('[data-select="breaks"]'),'5','5 min breaks');
+      syncCustomBreak(false);
+      updateBreakTip();
+    });
+
     function choose(widget,value,label,code=''){
       const key=widget.dataset.select;
       if(key in state) state[key]=value;
@@ -280,6 +384,7 @@
         'aria-label',
         `${widget.querySelector('.glass-menu').getAttribute('aria-label')}: ${label}${code?' '+code:''}`
       );
+      updateBreakTip();
     }
 
     function option(label,value,selected,detail){
@@ -306,6 +411,7 @@
       const widget=document.querySelector('[data-select="duration"]');
       widget.querySelector('.selected-value').textContent=
         total?`Custom · ${window.StudyQAirways.formatMinutes(total)}`:'Custom time';
+      updateBreakTip();
     }
     function syncCustomDuration(focusEditor){
       const custom=state.duration==='custom';

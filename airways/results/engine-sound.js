@@ -10,11 +10,11 @@
   const VOLUME = 0.2; // overall loudness, 0 to 1
   let muted = false;
   try { muted = localStorage.getItem(KEY) === 'off'; } catch {}
-  const running = () => Boolean(icon.querySelector('rect')); // pause bars = flying
+  const running = () => Boolean(icon.querySelector('rect')) && !document.body.classList.contains('mode-break'); // pause bars = flying; quiet during breaks
   const clamp = (v, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v));
   const smooth = x => { const t = clamp(x); return t * t * (3 - 2 * t); };
 
-  let context, master, ambient, tone, distance, panner, rumble, rush, rushFilter, roar, whine, whineGain, humA, humB, humGain;
+  let context, master, ambient, tone, distance, panner, rumble, rush, rushFilter, roar, humA, humB, humGain;
 
   // Everything is generated in the browser, so there is no audio file to add.
   function build() {
@@ -49,7 +49,7 @@
       source.connect(filter).connect(gain).connect(master);
       return { filter, gain };
     };
-    rumble = path(noise, 'lowpass', 420).gain;                    // deep rumble
+    rumble = path(noise, 'lowpass', 300).gain;                    // deep rumble
     ({ gain: rush, filter: rushFilter } = path(noise, 'bandpass', 1400)); // air and fan roar
     roar = path(noise, 'bandpass', 480, 0.9).gain;                // reverse-thrust roar
     ambient = path(noise, 'lowpass', 520, 0.5).gain;              // soft cabin hush for cruise
@@ -59,14 +59,13 @@
       const osc = context.createOscillator();
       const filter = context.createBiquadFilter();
       const gain = context.createGain();
-      osc.type = type; filter.type = type === 'sine' ? 'allpass' : 'lowpass'; filter.frequency.value = 320; gain.gain.value = level;
+      osc.type = type; filter.type = 'lowpass'; filter.frequency.value = 160; gain.gain.value = level;
       osc.connect(filter).connect(gain).connect(master);
       osc.start();
       return { osc, gain };
     };
     ({ osc: humA, gain: humGain } = oscillator('sawtooth', 0.06));
     humB = oscillator('sawtooth', 0.04).osc;
-    ({ osc: whine, gain: whineGain } = oscillator('sine', 0));    // turbine whine
   }
 
   // Throttle for the current point of the flight, 0 to 1, and how much reverse thrust is applied.
@@ -112,16 +111,14 @@
     const { t, rev } = stage(view.dist, view.flight);
     const lag = view.dist < view.flight.dLift ? 0.2 : 0.7; // take-off power comes on fast
     const engine = 1 - 0.92 * c;                           // turbine tones almost vanish in cruise
-    rumble.gain.setTargetAtTime((0.35 + 0.9 * t) * (1 - 0.6 * c), now, lag);
-    rush.gain.setTargetAtTime((0.05 + 0.75 * t * t) * (1 - 0.85 * c), now, lag);
-    rushFilter.frequency.setTargetAtTime((800 + 1900 * t) * (1 - 0.5 * c), now, lag);
+    rumble.gain.setTargetAtTime((0.5 + 1.2 * t) * (1 - 0.6 * c), now, lag);
+    rush.gain.setTargetAtTime((0.03 + 0.4 * t * t) * (1 - 0.85 * c), now, lag);
+    rushFilter.frequency.setTargetAtTime((300 + 650 * t) * (1 - 0.4 * c), now, lag);
     roar.gain.setTargetAtTime(rev * 1.3, now, 0.25);
     ambient.gain.setTargetAtTime(c * 0.85, now, 1.5);
-    humA.frequency.setTargetAtTime(58 + 80 * t, now, lag);
-    humB.frequency.setTargetAtTime((58 + 80 * t) * 1.51, now, lag);
+    humA.frequency.setTargetAtTime(42 + 48 * t, now, lag);
+    humB.frequency.setTargetAtTime((42 + 48 * t) * 1.5, now, lag);
     humGain.gain.setTargetAtTime((0.03 + 0.06 * t) * engine, now, lag);
-    whine.frequency.setTargetAtTime(650 + 2200 * t, now, lag);
-    whineGain.gain.setTargetAtTime((0.002 + 0.03 * t * t) * engine, now, lag);
   }
   setInterval(place, 100);
 

@@ -1163,3 +1163,29 @@ html[data-to="YYZ"] #destination-city::before, html[data-to="YYZ"] #pass-to-city
 /* Engine sound button: amber, so it stands apart from the camera buttons */
 .engine-sound-btn.engine-sound-btn { color:#4a2a00 !important; border-color:#fff3d1 !important; background:linear-gradient(135deg,#ffe2a1,#ffbd4a) !important; box-shadow:0 8px 22px -10px rgba(255,170,40,.85) !important; text-shadow:none !important; }
 .engine-sound-btn.engine-sound-btn[aria-pressed="false"] { color:#fff !important; border-color:rgba(255,255,255,.6) !important; background:rgba(60,45,30,.72) !important; box-shadow:none !important; }
+
+/* Live heading above the timer */
+.study-session-panel #session-title.title-swap { animation:titleSwap .7s cubic-bezier(.2,.7,.2,1); }
+@keyframes titleSwap { from { opacity:0; transform:translateY(.35em); filter:blur(6px); } }
+
+/* Cinematic stage cards, fullscreen only */
+.hud-announce { display:none; }
+.is-immersive .hud-announce {
+  display:flex; position:absolute; left:0; right:0; top:15vh; z-index:6; flex-direction:column; align-items:center; gap:.9rem;
+  padding:0 1.5rem; text-align:center; color:#fff; pointer-events:none; opacity:0;
+  text-shadow:0 2px 30px rgba(0,0,0,.65);
+}
+.hud-announce-kicker { font-size:clamp(.72rem,1.1vw,.95rem); font-weight:600; letter-spacing:.55em; margin-right:-.55em; text-transform:uppercase; color:#cfe6ff; }
+.hud-announce-title { font-size:clamp(2.4rem,7vw,6rem); font-weight:400; line-height:1; letter-spacing:.04em; text-shadow:0 0 40px rgba(130,200,255,.5), 0 2px 30px rgba(0,0,0,.65); }
+.hud-announce-line { display:block; width:min(26rem,60vw); height:1px; background:linear-gradient(90deg, transparent, rgba(255,255,255,.9), transparent); transform:scaleX(0); }
+.hud-announce-detail { font-size:clamp(.9rem,1.5vw,1.25rem); font-weight:500; letter-spacing:.22em; margin-right:-.22em; text-transform:uppercase; color:#e8f3ff; }
+.is-immersive .hud-announce.is-showing { animation:announceCard 5.4s cubic-bezier(.2,.7,.2,1) forwards; }
+.hud-announce.is-showing .hud-announce-title { animation:announceTitle 5.4s cubic-bezier(.2,.7,.2,1) forwards; }
+.hud-announce.is-showing .hud-announce-line { animation:announceLine 5.4s cubic-bezier(.2,.7,.2,1) forwards; }
+@keyframes announceCard { 0% { opacity:0; } 14%, 78% { opacity:1; } 100% { opacity:0; transform:translateY(-.8rem); } }
+@keyframes announceTitle { 0% { letter-spacing:.5em; filter:blur(14px); } 26% { letter-spacing:.04em; filter:blur(0); } 100% { letter-spacing:.07em; filter:blur(0); } }
+@keyframes announceLine { 0% { transform:scaleX(0); } 28%, 100% { transform:scaleX(1); } }
+@media (prefers-reduced-motion:reduce) {
+  .is-immersive .hud-announce.is-showing, .hud-announce.is-showing .hud-announce-title, .hud-announce.is-showing .hud-announce-line { animation-duration:.01s; animation-delay:0s; }
+  .study-session-panel #session-title.title-swap { animation:none; }
+}

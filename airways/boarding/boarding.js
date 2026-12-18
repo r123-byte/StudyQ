@@ -10,7 +10,7 @@
   const duration = standardDuration || (customMinutes !== null ? [durationValue, `Custom · ${data.formatMinutes(customMinutes)}`] : null);
   const $ = id => document.getElementById(id);
 
-  const backParams = new URLSearchParams({ origin: query.get('origin') || '', destination: query.get('destination') || '', duration: query.get('duration') || '60' });
+  const backParams = new URLSearchParams({ origin: query.get('origin') || '', destination: query.get('destination') || '', duration: query.get('duration') || '60', ...(query.get('breaks') ? { breaks: query.get('breaks') } : {}) });
   $('pass-back').href = `../?${backParams}`;
   const backLink = $('back-to-search');
   if (backLink) backLink.href = `../?${backParams}`;
@@ -26,6 +26,7 @@
   for (const char of seedText) seed = (seed * 31 + char.charCodeAt(0)) >>> 0;
   const next = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed; };
 
+  const breaks = /^[1-4]$/.test(query.get('breaks') || '') && data.sessionSeconds(duration[0], origin, destination) >= 1800 ? Number(query.get('breaks')) : 0;
   const totalSeconds = data.sessionSeconds(duration[0], origin, destination);
   const minutes = Math.round(totalSeconds / 60);
   const now = new Date();
@@ -43,6 +44,7 @@
   $('pass-to-city').textContent = destination.city;
   $('pass-duration').textContent = data.formatMinutes(minutes);
   $('pass-tag').textContent = duration[0] === 'real' ? 'Real flight time' : customMinutes !== null ? 'Custom focus' : 'Focus class';
+  if (breaks) $('pass-tag').textContent += ` · ${breaks} break${breaks > 1 ? 's' : ''}`;
   $('pass-flight').textContent = flightNumber;
   $('pass-date').textContent = new Intl.DateTimeFormat(document.documentElement.lang || undefined, { weekday: 'short', day: 'numeric', month: 'short' }).format(now);
   $('pass-departs').textContent = time(now);
@@ -64,7 +66,7 @@
   }
   barcode.innerHTML = markup;
 
-  const goParams = new URLSearchParams({ origin: origin.code, destination: destination.code, duration: duration[0] });
+  const goParams = new URLSearchParams({ origin: origin.code, destination: destination.code, duration: duration[0], ...(breaks ? { breaks } : {}) });
   $('pass-go').href = `../results/?${goParams}`;
   $('pass-wrap').hidden = false;
 })();

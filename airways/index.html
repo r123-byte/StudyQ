@@ -200,6 +200,9 @@
 
           <!-- Long-flight tip: slides in when the focus time is over 30 minutes -->
           <div class="break-tip" id="break-tip" aria-live="polite" inert>
+            <span class="break-tip-pointer" id="break-tip-pointer" aria-hidden="true" hidden>
+              <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2c.6 0 1 .4 1 1v11.6l3.3-3.3a1 1 0 1 1 1.4 1.4l-5 5a1 1 0 0 1-1.4 0l-5-5a1 1 0 1 1 1.4-1.4L11 14.6V3c0-.6.4-1 1-1Z"/></svg>
+            </span>
             <div class="break-tip-clip">
               <div class="break-tip-card">
                 <span class="break-tip-icon" aria-hidden="true">
@@ -324,6 +327,7 @@
     const tipText=document.getElementById('break-tip-text');
     const tipAction=document.getElementById('break-tip-action');
     const tipTrack=document.getElementById('break-tip-track');
+    const tipPointer=document.getElementById('break-tip-pointer');
     const LONG_FLIGHT_MINUTES=30;
     let tipStops=0;
     function focusMinutes(){
@@ -336,6 +340,22 @@
       }
       return Number(state.duration)||0;
     }
+    function placeBreakPointer(){
+      if(!tipPointer||!tipEl)return;
+      const breaksOff=state.breaks==='off';
+      const open=tipEl.classList.contains('is-open');
+      const target=tipAction&&!tipAction.hidden?tipAction:null;
+      const show=open&&breaksOff&&target;
+      tipPointer.hidden=!show;
+      tipPointer.classList.toggle('is-on',!!show);
+      if(!show)return;
+      const tipRect=tipEl.getBoundingClientRect();
+      const targetRect=target.getBoundingClientRect();
+      const x=targetRect.left+targetRect.width/2-tipRect.left-15;
+      const y=targetRect.top-tipRect.top-34;
+      tipPointer.style.left=`${Math.max(4,Math.min(tipRect.width-34,x))}px`;
+      tipPointer.style.top=`${y}px`;
+    }
     function updateBreakTip(){
       if(!tipEl)return;
       const minutes=focusMinutes();
@@ -344,7 +364,7 @@
         const breaksOff=state.breaks==='off';
         tipTitle.textContent=`${window.StudyQAirways.formatMinutes(minutes)} is a long flight`;
         tipText.textContent=breaksOff
-          ? 'Breaks are switched off. For a session this long, a short break in between keeps you sharp all the way to landing.'
+          ? 'Breaks are switched off. Tap Breaks above to turn them on — a short pause keeps you sharp all the way to landing.'
           : 'Take a short break in between. A few minutes away from the screen helps you stay focused until landing.';
         tipAction.hidden=!breaksOff;
         const stops=Math.min(6,Math.max(1,Math.ceil(minutes/45)-1));
@@ -362,12 +382,15 @@
       }
       tipEl.classList.toggle('is-open',open);
       tipEl.toggleAttribute('inert',!open);
+      requestAnimationFrame(placeBreakPointer);
     }
     tipAction.addEventListener('click',()=>{
       choose(document.querySelector('[data-select="breaks"]'),'5','5 min breaks');
       syncCustomBreak(false);
       updateBreakTip();
     });
+    window.addEventListener('resize',()=>requestAnimationFrame(placeBreakPointer));
+    window.addEventListener('scroll',()=>requestAnimationFrame(placeBreakPointer),{passive:true});
 
     function choose(widget,value,label,code=''){
       const key=widget.dataset.select;

@@ -23,7 +23,7 @@
   const standardDuration = data.options.duration.find(([value]) => value === durationValue);
   const customMinutes = !standardDuration && /^\d+$/.test(durationValue || '') ? Number(durationValue) : null;
   const duration = standardDuration || (customMinutes !== null ? [durationValue, `Custom · ${data.formatMinutes(customMinutes)}`] : null);
-  const breakValue = data.normalizeBreaks(query.get('breaks'));
+  const breakValue = ['off','5','10','15'].includes(query.get('breaks')) ? query.get('breaks') : '5';
   const backLink = document.getElementById('back-to-search');
   const clock = document.getElementById('session-time');
   const status = document.getElementById('session-status');
@@ -76,65 +76,6 @@
   let desiredPitch = null;    // pitch the camera should ease to (immersive mode), or null
   let onProgress = () => {};  // immersive HUD hook
   let toggleImmersive = () => {}; // opens / closes the immersive fullscreen flight (set by setupImmersive)
-
-
-  // ── Flight stage: the heading above the timer follows the flight ─────
-  const sessionTitle = document.getElementById('session-title');
-  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
-  let stageKey = '';
-  let currentStage = null;
-  let onStage = () => {};     // immersive HUD hook (set by setupImmersive)
-
-  function computeStage() {
-    const city = destination.city;
-    if (currentFraction >= 1) return { key: 'arrived', title: `Welcome to ${city}`, short: 'Arrived', kicker: 'You have landed', callout: `Welcome to ${city}` };
-    if (mode !== 'focus') {
-      const long = mode === 'longBreak';
-      return { key: 'break', title: long ? 'Long layover' : 'Short layover', short: long ? 'Long break' : 'Short break', kicker: 'Break time', callout: 'Stretch your legs' };
-    }
-    if (currentFraction <= 0 && !interval) return { key: 'ready', title: 'Ready for take-off?', short: 'Focus' };
-    // Without a flight path (map still loading or failed) the stage is estimated from the timer alone.
-    const d = flightPath ? distanceAt(currentFraction) : null;
-    if (d === null) {
-      const f = currentFraction;
-      const key = f < 0.05 ? 'takeoff' : f < 0.15 ? 'climb' : f < 0.85 ? 'cruise' : f < 0.97 ? 'descent' : 'landing';
-      return { takeoff: { key, title: 'Taking off', short: 'Taking off' }, climb: { key, title: 'Climbing', short: 'Climbing' }, cruise: { key, title: 'Cruising', short: 'Cruising' }, descent: { key, title: 'Get ready for landing', short: 'Final approach' }, landing: { key, title: 'Landing', short: 'Landing' } }[key];
-    }
-    if (d < flightPath.dLift) return { key: 'takeoff', title: 'Taking off', short: 'Taking off', kicker: 'Cleared for take-off', callout: 'Taking off' };
-    if (d < flightPath.dD) return { key: 'climb', title: 'Climbing', short: 'Climbing', kicker: 'Gear up', callout: 'Climbing to cruise' };
-    if (d < flightPath.dE) return { key: 'cruise', title: 'Cruising', short: 'Cruising', kicker: 'Cruising altitude', callout: 'Settle in and focus' };
-    if (d < flightPath.dTouch) return { key: 'descent', title: 'Get ready for landing', short: 'Final approach', kicker: 'Descending', callout: 'Get ready for landing' };
-    return { key: 'landing', title: 'Landing', short: 'Landing', kicker: 'Touchdown', callout: 'Landing' };
-  }
-
-  // Cross-fades the heading text with a soft blur and a small vertical slide.
-  function swapText(el, text, animate) {
-    el.getAnimations().forEach(a => a.cancel());
-    if (!animate || reduceMotion.matches || !el.animate) { el.textContent = text; return; }
-    const leave = el.animate(
-      [{ opacity: 1, transform: 'translateY(0)', filter: 'blur(0)' }, { opacity: 0, transform: 'translateY(-10px)', filter: 'blur(6px)' }],
-      { duration: 240, easing: 'cubic-bezier(.4,0,1,1)', fill: 'forwards' }
-    );
-    leave.onfinish = () => {
-      el.textContent = text;
-      el.animate(
-        [{ opacity: 0, transform: 'translateY(12px)', filter: 'blur(8px)' }, { opacity: 1, transform: 'translateY(0)', filter: 'blur(0)' }],
-        { duration: 620, easing: 'cubic-bezier(.16,1,.3,1)' }
-      );
-      leave.cancel();
-    };
-  }
-
-  function updateStage() {
-    const next = computeStage();
-    if (!next || next.key === stageKey) return;
-    const first = !stageKey;
-    stageKey = next.key;
-    currentStage = next;
-    document.body.dataset.stage = next.key;
-    swapText(sessionTitle, next.title, !first);
-    onStage(next, first);
-  }
 
   function formatTime(seconds) {
     const hours = Math.floor(seconds / 3600);
@@ -459,7 +400,6 @@
     const routeElapsed = Math.min(focusSeconds, focusElapsed + (mode === 'focus' ? totalSeconds - remainingSeconds : 0));
     updateMap(routeElapsed / focusSeconds);
     persistFlight(routeElapsed);
-    if (origin && destination) updateStage();
     const now = new Date();
     currentTime.textContent = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
     const running = Boolean(interval);
@@ -1006,6 +946,12 @@
     currentFraction = fraction;
     setProgressLabel(fraction);
     planeState = stateAtDistance(distanceAt(fraction));
+    window.StudyQPlaneView = () => planeState && flightPath ? {
+      zoom: map ? map.getZoom() : 8,
+      pan: 0,
+      dist: planeState.dist,
+      flight: flightPath
+    } : null;
     prefetchAhead(fraction, now);
     followCamera(fraction, planeState, dt);
     if (desiredPitch !== null && !userGesture && !pointerHeld && cameraIsFree(fraction)) {
@@ -1034,7 +980,6 @@
       if (!maplibregl || !mapLibs.THREE) throw new Error('Map dependencies unavailable');
 
       flightPath = buildFlightPath();
-      updateStage();
       const container = document.getElementById('route-map');
       const start = flightPath.pts[0];
       const lineFeature = coords => ({ type: 'Feature', geometry: { type: 'LineString', coordinates: coords }, properties: {} });
@@ -1262,7 +1207,6 @@
         <div class="hud-time" data-hud="time" aria-hidden="true">--:--</div>
         <button class="hud-play hud-fade search-button" type="button" data-hud="play"><svg viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true" data-hud="play-icon"></svg><span data-hud="play-text">Start</span></button>
       </div>
-      <div class="hud-callout" data-hud="callout" role="status" aria-live="polite"><span class="hud-callout-kicker" data-hud="callout-kicker"></span><strong class="hud-callout-title" data-hud="callout-title"></strong><span class="hud-callout-line" aria-hidden="true"></span></div>
       <div class="hud-progress" aria-hidden="true"><span class="hud-progress-fill" data-hud="fill"></span></div>`;
     layout.append(hud);
     const q = name => hud.querySelector(`[data-hud="${name}"]`);
@@ -1271,7 +1215,7 @@
     let lastPlay = '';
     const sync = () => {
       q('time').textContent = clock.textContent;
-      q('mode').textContent = mode === 'focus' && currentStage ? currentStage.short : modeText.textContent;
+      q('mode').textContent = modeText.textContent;
       q('play-text').textContent = playText.textContent;
       q('play-icon').innerHTML = playIcon.innerHTML;
       q('follow').textContent = cameraToggle.querySelector('span').textContent;
@@ -1282,21 +1226,6 @@
     [clock, modeText, playText, playIcon].forEach(el => observer.observe(el, { childList: true, characterData: true, subtree: true }));
     observer.observe(cameraToggle, { attributes: true, childList: true, characterData: true, subtree: true });
     onProgress = pct => { q('pct').textContent = `${pct}% along route`; q('fill').style.width = `${pct}%`; };
-
-    // Cinematic call-out when the flight enters a new stage (fullscreen only).
-    let calloutTimer;
-    const callout = q('callout');
-    onStage = (stage, first) => {
-      sync();
-      if (first || !stage.callout || !layout.classList.contains('is-immersive')) return;
-      q('callout-kicker').textContent = stage.kicker || '';
-      q('callout-title').textContent = stage.callout;
-      callout.classList.remove('is-on');
-      void callout.offsetWidth; // restart the animation
-      callout.classList.add('is-on');
-      window.clearTimeout(calloutTimer);
-      calloutTimer = window.setTimeout(() => callout.classList.remove('is-on'), 4200);
-    };
 
     // Auto-hide: while a flight is running the HUD fades to just the clock after a few quiet seconds.
     let idleTimer;
@@ -1389,3 +1318,4 @@
   fullscreenButton.setAttribute('aria-label', 'Fullscreen flight');
   fullscreenButton.addEventListener('click', () => toggleImmersive());
 })();
+

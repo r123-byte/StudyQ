@@ -1082,7 +1082,8 @@
         if (!planeState) return null;
         const width = container.clientWidth || 1;
         const point = map.project([planeState.lng, planeState.lat]);
-        return { pan: clamp((point.x / width) * 2 - 1, -1, 1), zoom: map.getZoom() };
+        const { dLift, dD, dE, dTouch, end } = flightPath;
+        return { pan: clamp((point.x / width) * 2 - 1, -1, 1), zoom: map.getZoom(), dist: planeState.dist, flight: { dLift, dD, dE, dTouch, end } };
       };
 
       fitRoute = (animate = true) => {

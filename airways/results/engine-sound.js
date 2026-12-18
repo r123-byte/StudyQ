@@ -1,17 +1,22 @@
-// Cabin engine sound while the flight runs, plus timer sizing for long times.
+// Jet engine sound that follows the flight: throttle stages from take-off to reverse thrust,
+// distance from the map zoom and direction from where the plane is on screen.
 (() => {
   const layout = document.querySelector('.study-session-layout');
   const icon = document.getElementById('play-icon');
-  if (!layout || !icon || window.StudyQEngineSound) return;
+  if (!layout || !icon || window.StudyQEngineSound) return; // never set up twice
   window.StudyQEngineSound = true;
 
   const KEY = 'studyq.airways.engine-sound';
-  const VOLUME = 0.16;
+  const VOLUME = 0.2; // overall loudness, 0 to 1
   let muted = false;
   try { muted = localStorage.getItem(KEY) === 'off'; } catch {}
-  let context, master, distance, tone, panner;
-  const running = () => Boolean(icon.querySelector('rect'));
+  const running = () => Boolean(icon.querySelector('rect')); // pause bars = flying
+  const clamp = (v, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v));
+  const smooth = x => { const t = clamp(x); return t * t * (3 - 2 * t); };
 
+  let context, master, tone, distance, panner, rumble, rush, rushFilter, roar, whine, whineGain, humA, humB, humGain;
+
+  // Everything is generated in the browser, so there is no audio file to add.
   function build() {
     const AudioContext = window.AudioContext || window.webkitAudioContext;
     if (!AudioContext) return;
@@ -21,51 +26,89 @@
     tone = context.createBiquadFilter();
     tone.type = 'lowpass';
     distance = context.createGain();
-    panner = context.createStereoPanner ? context.createStereoPanner() : context.createGain();
-    master.connect(tone).connect(distance).connect(panner).connect(context.destination);
+    if (context.createPanner) {
+      panner = context.createPanner();
+      panner.panningModel = 'HRTF';
+      panner.rolloffFactor = 0; // loudness is handled by `distance`
+      panner.positionZ.value = -1;
+    }
+    master.connect(tone).connect(distance);
+    if (panner) distance.connect(panner).connect(context.destination); else distance.connect(context.destination);
 
     const buffer = context.createBuffer(1, context.sampleRate * 6, context.sampleRate);
     const samples = buffer.getChannelData(0);
     let last = 0;
-    for (let i = 0; i < samples.length; i += 1) {
-      last = (last + 0.02 * (Math.random() * 2 - 1)) / 1.02;
-      samples[i] = last * 3.5;
-    }
-    const layer = (source, type, frequency, level) => {
-      const filter = context.createBiquadFilter();
-      const gain = context.createGain();
-      filter.type = type;
-      filter.frequency.value = frequency;
-      gain.gain.value = level;
-      source.connect(filter).connect(gain).connect(master);
-    };
+    for (let i = 0; i < samples.length; i += 1) { last = (last + 0.02 * (Math.random() * 2 - 1)) / 1.02; samples[i] = last * 3.5; }
     const noise = context.createBufferSource();
     noise.buffer = buffer;
     noise.loop = true;
-    layer(noise, 'lowpass', 420, 1);
-    layer(noise, 'bandpass', 1400, 0.35);
+    const path = (source, type, frequency, q = 0.7) => {
+      const filter = context.createBiquadFilter();
+      const gain = context.createGain();
+      filter.type = type; filter.frequency.value = frequency; filter.Q.value = q; gain.gain.value = 0;
+      source.connect(filter).connect(gain).connect(master);
+      return { filter, gain };
+    };
+    rumble = path(noise, 'lowpass', 420).gain;                    // deep rumble
+    ({ gain: rush, filter: rushFilter } = path(noise, 'bandpass', 1400)); // air and fan roar
+    roar = path(noise, 'bandpass', 480, 0.9).gain;                // reverse-thrust roar
     noise.start();
-    [82, 123.4].forEach(frequency => {
-      const oscillator = context.createOscillator();
-      oscillator.type = 'sawtooth';
-      oscillator.frequency.value = frequency;
-      layer(oscillator, 'lowpass', 260, 0.09);
-      oscillator.start();
-    });
+
+    const oscillator = (type, level) => {
+      const osc = context.createOscillator();
+      const filter = context.createBiquadFilter();
+      const gain = context.createGain();
+      osc.type = type; filter.type = type === 'sine' ? 'allpass' : 'lowpass'; filter.frequency.value = 320; gain.gain.value = level;
+      osc.connect(filter).connect(gain).connect(master);
+      osc.start();
+      return { osc, gain };
+    };
+    ({ osc: humA, gain: humGain } = oscillator('sawtooth', 0.06));
+    humB = oscillator('sawtooth', 0.04).osc;
+    ({ osc: whine, gain: whineGain } = oscillator('sine', 0));    // turbine whine
+  }
+
+  // Throttle for the current point of the flight, 0 to 1, and how much reverse thrust is applied.
+  function stage(d, f) {
+    if (d < f.dLift) return { t: 0.22 + 0.78 * smooth(d / (f.dLift * 0.55)), rev: 0 };                   // take-off roll: spool up to full power
+    if (d < f.dD) {                                                                                      // climb: full power easing back
+      const u = (d - f.dLift) / (f.dD - f.dLift);
+      return { t: u < 0.5 ? 1 - 0.28 * smooth(u * 2) : 0.72 - 0.2 * smooth((u - 0.5) * 2), rev: 0 };
+    }
+    if (d < f.dE) return { t: 0.52, rev: 0 };                                                            // cruise
+    if (d < f.dTouch) {                                                                                  // descent at idle, a touch of thrust on approach
+      const u = (d - f.dE) / (f.dTouch - f.dE);
+      return { t: 0.52 - 0.3 * smooth(u / 0.25) + 0.14 * smooth((u - 0.7) / 0.3), rev: 0 };
+    }
+    const rev = 1 - smooth((d - f.dTouch) / ((f.end - f.dTouch) * 0.45));                               // landing roll: reverse thrust, then idle
+    return { t: 0.2 + 0.55 * rev, rev };
   }
 
   function place() {
-    if (!context || !tone || !distance) return;
-    const view = typeof window.StudyQPlaneView === 'function' ? window.StudyQPlaneView() : null;
+    const view = context && window.StudyQPlaneView?.();
     if (!view) return;
-    const zoom = Number(view.zoom);
-    const pan = Number(view.pan);
-    if (!Number.isFinite(zoom)) return;
-    const near = Math.min(1, Math.max(0, (zoom - 4) / 9));
     const now = context.currentTime;
-    tone.frequency.setTargetAtTime(350 * Math.pow(18, near), now, 0.15);
-    distance.gain.setTargetAtTime(0.3 + 1.1 * near, now, 0.15);
-    if (panner.pan && Number.isFinite(pan)) panner.pan.setTargetAtTime(pan * 0.9, now, 0.1);
+    // Distance: zoomed out is far (quiet and muffled), zoomed in is close (loud and bright).
+    const near = clamp((view.zoom - 3) / 10);
+    tone.frequency.setTargetAtTime(220 * Math.pow(40, near), now, 0.2);
+    distance.gain.setTargetAtTime(0.1 * Math.pow(16, near), now, 0.2);
+    // Direction: the side of the screen the plane is on.
+    if (panner) {
+      const x = view.pan * 3;
+      if (panner.positionX) panner.positionX.setTargetAtTime(x, now, 0.1); else panner.setPosition(x, 0, -1);
+    }
+    // Throttle: engines take a moment to spool up and down.
+    const { t, rev } = stage(view.dist, view.flight);
+    const lag = 0.7;
+    rumble.gain.setTargetAtTime(0.35 + 0.9 * t, now, lag);
+    rush.gain.setTargetAtTime(0.05 + 0.75 * t * t, now, lag);
+    rushFilter.frequency.setTargetAtTime(800 + 1900 * t, now, lag);
+    roar.gain.setTargetAtTime(rev * 1.3, now, 0.25);
+    humA.frequency.setTargetAtTime(58 + 80 * t, now, lag);
+    humB.frequency.setTargetAtTime((58 + 80 * t) * 1.51, now, lag);
+    humGain.gain.setTargetAtTime(0.03 + 0.06 * t, now, lag);
+    whine.frequency.setTargetAtTime(650 + 2200 * t, now, lag);
+    whineGain.gain.setTargetAtTime(0.002 + 0.03 * t * t, now, lag);
   }
   setInterval(place, 100);
 
@@ -81,7 +124,7 @@
   function sync() {
     const on = running() && !muted;
     if (on && !context) build();
-    if (context && master) {
+    if (context) {
       if (on) context.resume().catch(() => {});
       place();
       master.gain.setTargetAtTime(on ? VOLUME : 0, context.currentTime, on ? 0.8 : 0.25);
@@ -90,6 +133,7 @@
     button.setAttribute('aria-pressed', String(!muted));
   }
 
+  // One button only: it moves between the map panel and the fullscreen HUD.
   function dock() {
     const immersive = layout.classList.contains('is-immersive');
     const parent = layout.querySelector(immersive ? '.hud-top-right' : '.globe-actions');
@@ -115,6 +159,7 @@
   new MutationObserver(sync).observe(icon, { childList: true });
   new MutationObserver(setupHud).observe(layout, { childList: true, subtree: true });
   setupHud();
+  // Browsers only allow audio after a click or key press.
   ['pointerup', 'keyup'].forEach(type => addEventListener(type, () => setTimeout(sync, 0)));
   sync();
 })();

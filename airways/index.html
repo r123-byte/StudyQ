@@ -40,7 +40,7 @@
     .breaks-chips { display: flex; flex-wrap: wrap; gap: 8px; }
     .breaks-chip { min-height: 40px; min-width: 56px; padding: 0 16px; border: 1px solid rgba(255,255,255,.96); border-radius: 999px; background: rgba(255,255,255,.7); color: #35597c; font: inherit; font-size: .9rem; font-weight: 700; cursor: pointer; transition: background .2s, color .2s, transform .2s; }
     .breaks-chip:hover { transform: translateY(-1px); background: rgba(255,255,255,.95); }
-    .breaks-chip[aria-checked="true"] { color: #fff; border-color: #fff; background: linear-gradient(135deg, #4f9bff, #2f6fe0); box-shadow: 0 8px 18px -10px rgba(47,111,224,.8); }
+    .breaks-chip[aria-checked="true"] { color: #124b86; border-color: rgba(255,255,255,.98); background: linear-gradient(118deg, rgba(150,225,255,.5), rgba(220,245,255,.28) 45%, rgba(110,175,255,.55)); box-shadow: inset 2px -2px 1px -1px #fff, inset -2px 2px 1px -1px #fff, 0 8px 18px -10px rgba(25,63,115,.38), 0 0 0 1px rgba(37,99,235,.12); }
     .breaks-chip:focus-visible { outline: 2px solid #1e5fa7; outline-offset: 2px; }
     .breaks-hint { color: #64748b; font-size: .8rem; }
     .custom-duration-label { padding-left: .35rem; color: #6b8aa8; font-size: .7rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
@@ -191,7 +191,7 @@
           <div class="form-bottom">
             <div class="actions">
             <button type="reset" class="ghost-button" id="reset-button">Reset</button>
-              <button class="search-button is-success" type="submit">Find a flight</button>
+              <button class="search-button" type="submit">Find a flight</button>
             </div>
 
             <p class="form-status" id="search-status" role="status" aria-live="polite"></p>
@@ -215,8 +215,8 @@
     </div>
   </div>
 
-  <script src="./airways-data.js"></script>
-  <script src="./flight-history.js"></script>
+  <script src="./airways-data.js?v=1"></script>
+  <script src="./flight-history.js?v=1"></script>
   <script>
   (()=>{
     const airports=window.StudyQAirways.airports;
@@ -640,6 +640,7 @@
     const icon=path=>{const s=document.createElementNS('http://www.w3.org/2000/svg','svg');s.setAttribute('viewBox','0 0 24 24');s.setAttribute('fill','none');s.setAttribute('stroke','currentColor');s.setAttribute('stroke-linecap','round');s.setAttribute('stroke-linejoin','round');s.setAttribute('aria-hidden','true');s.innerHTML=path;return s;};
     const flightUrl=(flight,resume)=>{
       const params=new URLSearchParams({origin:flight.origin,destination:flight.destination,duration:flight.duration});
+      if(flight.breaks)params.set('breaks',flight.breaks);
       if(resume)params.set('flight',flight.id);
       return `${resume?'results':'boarding'}/?${params}`;
     };

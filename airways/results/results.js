@@ -394,7 +394,7 @@
   function startFlightRecord() {
     if (!flights || flightId) return;
     // flights.create() returns the whole record object; resume needs its id string.
-    flightId = flights.create({ origin: origin.code, destination: destination.code, duration: duration[0], total: focusSeconds }).id;
+    flightId = flights.create({ origin: origin.code, destination: destination.code, duration: duration[0], total: focusSeconds, breaks: breakCount }).id;
     window.history.replaceState(null, '', `?${flightParams(true)}`);
   }
   function setClock() {
@@ -631,8 +631,28 @@
         }, event => {
           if (event.total) console.info(`[StudyQ Airways] A320 model ${Math.round(event.loaded / event.total * 100)}% loaded`);
         }, error => {
-          console.error('[StudyQ Airways] A320 model failed to load:', modelUrl, error);
-          showMapProblem('The A320 model could not be loaded. Check the browser console for its file request error.');
+          console.warn('[StudyQ Airways] A320 model unavailable; using the simplified aircraft.', error);
+          try {
+            const fallback = window.StudyQPlane.createFallback(THREE);
+            model = {
+              root: fallback.root,
+              parts: { strobes: [], beacons: [], landing: [], fans: fallback.fans, gear: fallback.gear }
+            };
+            gear = fallback.gear;
+            planeScene.add(fallback.root);
+            const shadow = fallback.root.clone(true);
+            const shadowMaterial = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.24, depthWrite: false, side: THREE.DoubleSide });
+            shadow.traverse(object => { if (object.isMesh) object.material = shadowMaterial; });
+            shadow.scale.z = 0.02;
+            shadowScene.add(shadow);
+            model.shadowGear = shadow.getObjectByName('gear');
+            engineLateral = fallback.engineLateral;
+            modelReady = true;
+            mapInstance.triggerRepaint();
+          } catch (fallbackError) {
+            console.error('[StudyQ Airways] Fallback aircraft could not be created:', fallbackError);
+            showMapProblem('The aircraft model could not be loaded. Your study timer is still ready.');
+          }
         });
       },
       render(gl, args) {

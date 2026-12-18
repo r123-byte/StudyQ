@@ -44,6 +44,7 @@
       origin: String(values.origin || ''),
       destination: String(values.destination || ''),
       duration: String(values.duration || '60'),
+      breaks: ['off','5','10','15'].includes(String(values.breaks)) ? String(values.breaks) : '5',
       total: Math.max(1, Number(values.total) || 3600),
       elapsed: Math.max(0, Number(values.elapsed) || 0),
       status: values.status === 'completed' ? 'completed' : 'ongoing',

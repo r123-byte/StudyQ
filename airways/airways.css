@@ -172,7 +172,7 @@ body::before { content:""; display:block !important; position:fixed !important; 
 .custom-select.open .caret { margin-top:4px; transform:rotate(225deg); }
 .airport-line { display:flex; align-items:center; min-width:0; }
 .airport-line .trigger-value { max-width:calc(100% - 55px); }
-.field-row { display:grid; grid-template-columns:minmax(0,1.1fr) 44px minmax(0,1.1fr) minmax(0,1fr); gap:12px; align-items:center; }
+.field-row { display:grid; grid-template-columns:minmax(0,1.1fr) 44px minmax(0,1.1fr) minmax(0,1fr) minmax(0,1fr); gap:12px; align-items:center; }
 .swap-button { width:44px; height:44px; display:flex; align-items:center; justify-content:center; border:1px solid rgba(100,125,153,.3); border-radius:.8rem; background:rgba(255,255,255,.86); color:#1e5fa7; cursor:pointer; box-shadow:0 1px 3px rgba(15,35,60,.06); transition:transform .18s ease,border-color .18s ease,box-shadow .18s ease,background-color .18s ease; }
 .swap-button:hover { transform:translateY(-1px); border-color:#8fb4d8; background:#fff; box-shadow:0 3px 8px rgba(15,35,60,.1); }
 .swap-button:active { transform:translateY(0); }

@@ -23,6 +23,7 @@
   const standardDuration = data.options.duration.find(([value]) => value === durationValue);
   const customMinutes = !standardDuration && /^\d+$/.test(durationValue || '') ? Number(durationValue) : null;
   const duration = standardDuration || (customMinutes !== null ? [durationValue, `Custom · ${data.formatMinutes(customMinutes)}`] : null);
+  const breakValue = ['off','5','10','15'].includes(query.get('breaks')) ? query.get('breaks') : '5';
   const backLink = document.getElementById('back-to-search');
   const clock = document.getElementById('session-time');
   const status = document.getElementById('session-status');
@@ -43,8 +44,8 @@
   let focusSeconds = totalSeconds;
   let focusElapsed = 0;
   let focusMin = focusSeconds / 60;
-  let shortBreakMin = 5;
-  let longBreakMin = 15;
+  let shortBreakMin = breakValue === 'off' ? 0 : Number(breakValue);
+  let longBreakMin = breakValue === 'off' ? 0 : Number(breakValue) * 3;
   let cycleLength = 4;
   let completedFocusSessions = 0;
   let mode = 'focus';
@@ -378,6 +379,7 @@
   }
   function flightParams(withFlight) {
     const params = new URLSearchParams({ origin: origin.code, destination: destination.code, duration: duration[0] });
+    if (breakValue !== '5') params.set('breaks', breakValue);
     if (withFlight && flightId) params.set('flight', flightId);
     return params;
   }
@@ -391,7 +393,7 @@
   function startFlightRecord() {
     if (!flights || flightId) return;
     // flights.create() returns the whole record object; resume needs its id string.
-    flightId = flights.create({ origin: origin.code, destination: destination.code, duration: duration[0], total: focusSeconds }).id;
+    flightId = flights.create({ origin: origin.code, destination: destination.code, duration: duration[0], breaks: breakValue, total: focusSeconds }).id;
     window.history.replaceState(null, '', `?${flightParams(true)}`);
   }
   function setClock() {
@@ -432,8 +434,14 @@
       if (mode === 'focus') {
         focusElapsed = Math.min(focusSeconds, focusElapsed + totalSeconds);
         completedFocusSessions += 1;
-        setMode(completedFocusSessions % cycleLength === 0 ? 'longBreak' : 'shortBreak');
-        status.textContent = 'Focus block complete. Take a break before the next one.';
+        if (breakValue === 'off') {
+          setMode('focus');
+          focusElapsed = focusSeconds;
+          status.textContent = 'Study session complete. The simulated route has reached its destination.';
+        } else {
+          setMode(completedFocusSessions % cycleLength === 0 ? 'longBreak' : 'shortBreak');
+          status.textContent = 'Focus block complete. Take a break before the next one.';
+        }
       } else {
         setMode('focus');
         if (focusElapsed >= focusSeconds) {
@@ -1150,7 +1158,9 @@
     }
   }
 
-  backLink.href = `../?${new URLSearchParams({ origin: origin?.code || '', destination: destination?.code || '', duration: duration?.[0] || '60' })}`;
+  const backParams = new URLSearchParams({ origin: origin?.code || '', destination: destination?.code || '', duration: duration?.[0] || '60' });
+  if (breakValue !== '5') backParams.set('breaks', breakValue);
+  backLink.href = `../?${backParams}`;
   document.getElementById('origin-city').textContent = origin?.city || '';
   document.getElementById('origin-code').textContent = origin?.code || '—';
   document.getElementById('destination-city').textContent = destination?.city || '';

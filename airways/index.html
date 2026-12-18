@@ -159,6 +159,22 @@
               <div class="glass-menu" role="listbox" aria-label="Preferred study duration"></div>
             </div>
 
+            <div class="custom-select field-select" data-select="breaks">
+              <button type="button" class="glass-trigger" aria-haspopup="listbox" aria-expanded="false">
+                <span class="trigger-copy">
+                  <span class="trigger-label">Breaks</span>
+                  <span class="trigger-value selected-value">5 min breaks</span>
+                </span>
+                <span class="caret" aria-hidden="true"></span>
+              </button>
+              <div class="glass-menu" role="listbox" aria-label="Preferred break length">
+                <button type="button" class="menu-option" role="option" data-value="off" aria-selected="false"><span>No breaks</span><span class="check" aria-hidden="true">✓</span></button>
+                <button type="button" class="menu-option" role="option" data-value="5" aria-selected="true"><span>5 min breaks</span><span class="check" aria-hidden="true">✓</span></button>
+                <button type="button" class="menu-option" role="option" data-value="10" aria-selected="false"><span>10 min breaks</span><span class="check" aria-hidden="true">✓</span></button>
+                <button type="button" class="menu-option" role="option" data-value="15" aria-selected="false"><span>15 min breaks</span><span class="check" aria-hidden="true">✓</span></button>
+              </div>
+            </div>
+
           </div>
 
           <!-- Custom focus time, shown when "Custom time" is picked -->
@@ -217,7 +233,8 @@
     const state={
       origin:selectedAirport('origin'), destination:selectedAirport('destination'),
       duration:selectedOption('duration','60'),
-      customMinutes:null
+      customMinutes:null,
+      breaks:['off','5','10','15'].includes(query.get('breaks'))?query.get('breaks'):'5'
     };
     if(state.origin===state.destination) state.destination=null;
     if(/^\d+$/.test(query.get('duration')||'')){
@@ -341,8 +358,13 @@
       const airport=airports.find(item=>item.code===code);
       choose(document.querySelector(`[data-select="${key}"]`),airport.code,airport.city,airport.code);
     });
-    ['duration'].forEach(key=>{
+    ['duration','breaks'].forEach(key=>{
       const widget=document.querySelector(`[data-select="${key}"]`);
+      if(key==='breaks'){
+        const labels={off:'No breaks',5:'5 min breaks',10:'10 min breaks',15:'15 min breaks'};
+        choose(widget,state.breaks,labels[state.breaks]);
+        return;
+      }
       if(state[key]==='custom'){
         choose(widget,'custom','Custom time');
         syncCustomDuration(false);
@@ -481,6 +503,7 @@
         state.origin=null;state.destination=null;
         state.duration='60';
         state.customMinutes=null;
+        state.breaks='5';
         customBox.hidden=true;
         customHours.value='';
         customMinutesInput.value='';
@@ -494,6 +517,7 @@
         });
         
         choose(document.querySelector('[data-select="duration"]'),'60','1 hour');
+        choose(document.querySelector('[data-select="breaks"]'),'5','5 min breaks');
 
         const status=document.getElementById('search-status');
         status.dataset.state='info';status.textContent='Preferences reset.';
@@ -537,7 +561,8 @@
       const params=new URLSearchParams({
         origin:state.origin,
         destination:state.destination,
-        duration:durationParam
+        duration:durationParam,
+        breaks:state.breaks
       });
       location.assign(`boarding/?${params}`);
     });
@@ -622,6 +647,7 @@
     const icon=path=>{const s=document.createElementNS('http://www.w3.org/2000/svg','svg');s.setAttribute('viewBox','0 0 24 24');s.setAttribute('fill','none');s.setAttribute('stroke','currentColor');s.setAttribute('stroke-linecap','round');s.setAttribute('stroke-linejoin','round');s.setAttribute('aria-hidden','true');s.innerHTML=path;return s;};
     const flightUrl=(flight,resume)=>{
       const params=new URLSearchParams({origin:flight.origin,destination:flight.destination,duration:flight.duration});
+      if(['off','5','10','15'].includes(flight.breaks)&&flight.breaks!==undefined) params.set('breaks',flight.breaks);
       if(resume)params.set('flight',flight.id);
       return `${resume?'results':'boarding'}/?${params}`;
     };

@@ -11,6 +11,7 @@
   const $ = id => document.getElementById(id);
 
   const backParams = new URLSearchParams({ origin: query.get('origin') || '', destination: query.get('destination') || '', duration: query.get('duration') || '60' });
+  if (['off','5','10','15'].includes(query.get('breaks'))) backParams.set('breaks', query.get('breaks'));
   $('pass-back').href = `../?${backParams}`;
   const backLink = $('back-to-search');
   if (backLink) backLink.href = `../?${backParams}`;
@@ -65,6 +66,7 @@
   barcode.innerHTML = markup;
 
   const goParams = new URLSearchParams({ origin: origin.code, destination: destination.code, duration: duration[0] });
+  if (['off','5','10','15'].includes(query.get('breaks'))) goParams.set('breaks', query.get('breaks'));
   $('pass-go').href = `../results/?${goParams}`;
   $('pass-wrap').hidden = false;
 })();

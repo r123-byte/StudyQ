@@ -1163,3 +1163,22 @@ html[data-to="YYZ"] #destination-city::before, html[data-to="YYZ"] #pass-to-city
 /* Engine sound button: amber, so it stands apart from the camera buttons */
 .engine-sound-btn.engine-sound-btn { color:#4a2a00 !important; border-color:#fff3d1 !important; background:linear-gradient(135deg,#ffe2a1,#ffbd4a) !important; box-shadow:0 8px 22px -10px rgba(255,170,40,.85) !important; text-shadow:none !important; }
 .engine-sound-btn.engine-sound-btn[aria-pressed="false"] { color:#fff !important; border-color:rgba(255,255,255,.6) !important; background:rgba(60,45,30,.72) !important; box-shadow:none !important; }
+/* Keep the existing break card styling while floating it above the HUD. */
+.study-session-layout.is-immersive .break-notice {
+  position: fixed !important;
+  inset: 0 !important;
+  z-index: 2147483001 !important;
+  display: grid;
+  place-items: center;
+  padding: 1.25rem;
+  background: rgba(3, 12, 28, .34);
+  pointer-events: auto;
+}
+.study-session-layout.is-immersive .break-notice[hidden] { display: none !important; }
+.study-session-layout.is-immersive .break-notice > .study-session-panel {
+  width: min(100%, 34rem);
+  max-height: min(90vh, 52rem);
+  overflow: auto;
+  margin: 0;
+  pointer-events: auto;
+}

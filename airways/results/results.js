@@ -268,27 +268,31 @@
     const dE = cum[iE];
     const dTouch = cum[iT] + 450;
 
-    // ── Take-off physics ──────────────────────────────────────────────
-    //  1. Ground roll, then rotation at V_R: pitch rises smoothly (about 3°/s) to ~10° while the wheels stay on the runway.
-    //  2. Lift-off: the aircraft only starts to climb here. The flight-path angle is 0 at the wheels-off moment and builds
-    //     to ~9° (an A320 climbs at roughly 3000 ft/min at ~160 kt, so about 9-10°) over the next few hundred metres.
-    //  3. Pitch attitude = flight-path angle + angle of attack (~5.5° at climb speed). The nose therefore goes on up to
-    //     ~14° just after lift-off, instead of hanging at 10° close to the ground.
-    //  4. The climb gradient then eases off as the aircraft accelerates, and it levels out smoothly at cruise level.
-    // Altitude is the integral of the gradient (in metres), so the shape of the climb is physical by construction.
-    const S = Math.max(1000, dD - dLift);   // ground distance available for the climb
-    const G0 = 0.158;                       // tan(9°)
-    const SR = 300;                         // metres to establish the climb angle after lift-off
-    const SU = S * 0.55;                    // where the climb starts to ease toward level flight
+    // ── Vertical profile ────────────────────────────────────────────────
+    // Integrate flight-path angle over distance for a continuous climb, cruise, descent and flare.
+    const S = Math.max(1000, dD - dLift);
+    const G0 = 0.158;
+    const G_CRUISE = 0.044;
+    const SR = 400;
+    const SU = S * 0.65;
+    const SL = Math.max(400, S - SU);
     const STEP = 25;
-    const baseGradient = x => G0 * smoothstep(x / SR) * (1 - smoothstep((x - SU) / Math.max(1, S - SU)));
-    let integral = 0;
-    for (let x = STEP / 2; x < S; x += STEP) integral += baseGradient(x) * STEP;
-    // Cruise level follows from the available distance (short routes cruise lower).
-    const gradientScale = integral > 11000 ? 11000 / integral : integral < 2500 ? Math.min(1.2, 2500 / integral) : 1; // never steeper than ~11°
-    const gradient = x => baseGradient(x) * gradientScale;
+    function climbBaseGradient(x) {
+      const rampIn = smoothstep(x / SR);
+      const easeToCruise = smoothstep(x / (SU * 0.7));
+      const gMid = lerp(G0, G_CRUISE, easeToCruise);
+      const levelOff = 1 - smoothstep((x - SU) / SL);
+      return rampIn * gMid * levelOff;
+    }
+    let climbIntegral = 0;
+    for (let x = STEP / 2; x < S; x += STEP) climbIntegral += climbBaseGradient(x) * STEP;
+    const targetAltM = clamp(S * 0.11, 2500, 11000);
+    const climbScale = climbIntegral > 0 ? targetAltM / climbIntegral : 1;
+    const climbGradient = x => climbBaseGradient(x) * climbScale;
     const climbTable = [0];
-    for (let x = STEP; x <= S + STEP; x += STEP) climbTable.push(climbTable[climbTable.length - 1] + gradient(x - STEP / 2) * STEP);
+    for (let x = STEP; x <= S + STEP; x += STEP) {
+      climbTable.push(climbTable[climbTable.length - 1] + climbGradient(x - STEP / 2) * STEP);
+    }
     const cruiseAltM = climbTable[Math.min(climbTable.length - 1, Math.round(S / STEP))];
     const climbAlt = x => {
       const i = clamp(x / STEP, 0, climbTable.length - 1);
@@ -296,59 +300,63 @@
       return lerp(climbTable[lo], climbTable[Math.min(lo + 1, climbTable.length - 1)], i - lo);
     };
 
-    // ── Descent profile ─────────────────────────────────────────────
-    // The old profile was cruiseAlt * (1 - t)^1.25, which descends hardest the moment the
-    // descent starts and then floats for ages. This one ramps the descent rate in gently,
-    // holds a steady glide, then bleeds the rate off in the flare so the wheels kiss the
-    // runway. Altitude is the normalised integral of that rate, so the vertical speed is
-    // continuous (no kinks) from top of descent to touchdown.
-    const FLARE = 0.12;   // last 12% of the descent: flare, vertical speed -> 0
-    const RAMP = 0.08;    // first 8%: ease into the glide instead of dumping the nose
-    const descendRate = t => (t < RAMP ? smoothstep(t / RAMP) : t > 1 - FLARE ? 1 - smoothstep((t - (1 - FLARE)) / FLARE) : 1);
-    const DSTEP = 0.004;
-    const descentTable = [0];
-    for (let t = DSTEP; t <= 1 + DSTEP; t += DSTEP) descentTable.push(descentTable[descentTable.length - 1] + descendRate(t - DSTEP / 2) * DSTEP);
-    const descentTotal = descentTable[descentTable.length - 1];
-    const descentFraction = t => {
-      const i = clamp(t / DSTEP, 0, descentTable.length - 1);
-      const lo = Math.floor(i);
-      return lerp(descentTable[lo], descentTable[Math.min(lo + 1, descentTable.length - 1)], i - lo) / descentTotal;
-    };
-
-    const alt = [];     // 0..1 fraction of cruise level (drives trail, bank, etc.)
-    const altM = [];    // metres above the ground
+    const G_DESC = Math.tan(3 * Math.PI / 180);
+    const FLARE_ALT_M = 120;
+    const dFlareStart = dTouch - 450;
+    const dTod = clamp(dE - (cruiseAltM - FLARE_ALT_M) / G_DESC, dD + 1, dE - 451);
+    const FLARE_RAMP = 450;
+    const alt = [];
+    const altM = [];
     const pitch = [];
+    const descentIntegral = (from, to, gFrom, gTo) => {
+      if (to <= from) return 0;
+      const n = Math.max(8, Math.ceil((to - from) / 25));
+      const dt = (to - from) / n;
+      let sum = 0;
+      for (let k = 0; k < n; k += 1) sum += lerp(gFrom, gTo, smoothstep((k + 0.5) / n)) * dt;
+      return sum;
+    };
     cum.forEach(dist => {
       let h = 0;
-      let p = 0;
-      if (dist < dLift) {
-        p = dist > dRotate ? 10 * smoothstep((dist - dRotate) / (dLift - dRotate)) : 0;
-      } else if (dist < dD) {
+      let gamma = 0;
+      if (dist >= dLift && dist < dD) {
         const x = dist - dLift;
         h = Math.min(cruiseAltM, climbAlt(x));
-        const gammaDeg = Math.atan(gradient(x)) * 180 / Math.PI;
-        const aoaDeg = lerp(5.5, 0, smoothstep(x / S));
-        p = lerp(10, gammaDeg + aoaDeg, smoothstep(x / 600)); // continuous with the 10° at lift-off
-      } else if (dist <= dE) {
+        gamma = Math.atan(climbGradient(x));
+      } else if (dist >= dD && dist <= dTod) {
         h = cruiseAltM;
-      } else if (dist < dTouch) {
-        const t = (dist - dE) / (dTouch - dE);
-        h = cruiseAltM * (1 - descentFraction(t));
-        // Pitch follows the real glide path: take the numerical slope of the descent
-        // profile, ease the nose over as the descent is established, then flare nose-up
-        // for touchdown. Continuous with 0 in cruise and with the rollout pitch after.
-        const dtt = 0.01;
-        const t0 = Math.max(0, t - dtt);
-        const t1 = Math.min(1, t + dtt);
-        const slope = cruiseAltM * (descentFraction(t1) - descentFraction(t0)) / ((t1 - t0) * (dTouch - dE));
-        const gammaDeg = -Math.atan(slope) * 180 / Math.PI;
-        p = clamp(gammaDeg, -6, 0) * smoothstep(t / 0.12) + 5 * smoothstep((t - 0.84) / 0.16);
-      } else {
-        p = 5 * (1 - smoothstep((dist - dTouch) / 300));
+      } else if (dist > dTod && dist < dTouch) {
+        let drop = 0;
+        if (dist <= dE) {
+          const to = Math.min(dist, dE);
+          const u = smoothstep((to - dTod) / Math.max(1, dE - dTod));
+          drop = descentIntegral(dTod, to, 0, -G_DESC);
+          gamma = -G_DESC * u;
+        } else {
+          drop = descentIntegral(dTod, dE, 0, -G_DESC);
+          if (dist > dE) drop += -G_DESC * (Math.min(dist, dFlareStart) - dE);
+          if (dist > dFlareStart) {
+            const to = Math.min(dist, dTouch);
+            drop += descentIntegral(dFlareStart, to, -G_DESC, 0);
+            gamma = -G_DESC * (1 - smoothstep((dist - dFlareStart) / FLARE_RAMP));
+          } else gamma = -G_DESC;
+        }
+        h = Math.max(0, cruiseAltM + drop);
+      }
+
+      let aoaDeg = 0;
+      if (dist < dLift) {
+        aoaDeg = dist > dRotate ? 10 * smoothstep((dist - dRotate) / Math.max(1, dLift - dRotate)) : 0;
+      } else if (dist < dD) {
+        aoaDeg = lerp(5.5, 0, smoothstep((dist - dLift) / S));
+      } else if (dist > dTod && dist < dTouch) {
+        aoaDeg = lerp(2.5, 7, smoothstep((dist - dFlareStart) / FLARE_RAMP));
+      } else if (dist >= dTouch) {
+        aoaDeg = 4 * (1 - smoothstep((dist - dTouch) / 300));
       }
       altM.push(h);
-      alt.push(h / cruiseAltM);
-      pitch.push(p);
+      alt.push(cruiseAltM > 0 ? h / cruiseAltM : 0);
+      pitch.push(deg(gamma) + aoaDeg);
     });
 
     // Bank angle follows how quickly the heading changes, smoothed so turns look gentle.
@@ -383,7 +391,7 @@
     // descent matches the cruise speed it was just flying (no jolt when the legs hand over).
     const routeEnd = cum[cum.length - 1];
     const decelPower = clamp((2 - s0) * dCruise * w3 / (Math.max(1e-6, 1 - w1 - w3) * Math.max(1, routeEnd - dE)), 1.05, 3);
-    return { pts, cum, head, alt, altM, cruiseAltM, pitch, bank, dLift, dD, dE, dTouch, w1, w3, s0, decelPower, end: cum[cum.length - 1], depRunway: dep.name, arrRunway: arr.name };
+    return { pts, cum, head, alt, altM, cruiseAltM, pitch, bank, dLift, dD, dE, dTod, dFlareStart, dTouch, w1, w3, s0, decelPower, end: cum[cum.length - 1], depRunway: dep.name, arrRunway: arr.name };
   }
 
   // Maps timer progress (0..1) to a distance along the flight: accelerate hard on
@@ -525,6 +533,7 @@
     let shadowScene;
     let renderer;
     let model;
+    let smokeBurst = null;
     let modelReady = false;
     let gear;
     let environmentReady = false;
@@ -591,6 +600,32 @@
           makeRibbon({ side: -1, w0: 0.1, w1: 0.2, alpha: 0.95 }),     // port engine
           makeRibbon({ side: 1, w0: 0.1, w1: 0.2, alpha: 0.95 })       // starboard engine
         ];
+        // A single short runway smoke cloud at first touchdown; existing wheel smoke remains intact.
+        const touchdownSmoke = new THREE.Scene();
+        const smokeCanvas = document.createElement('canvas');
+        smokeCanvas.width = smokeCanvas.height = 64;
+        const smokeContext = smokeCanvas.getContext('2d');
+        const smokeGradient = smokeContext.createRadialGradient(32, 32, 0, 32, 32, 32);
+        smokeGradient.addColorStop(0, 'rgba(255,255,255,.9)');
+        smokeGradient.addColorStop(.4, 'rgba(220,224,230,.5)');
+        smokeGradient.addColorStop(1, 'rgba(200,204,210,0)');
+        smokeContext.fillStyle = smokeGradient;
+        smokeContext.fillRect(0, 0, 64, 64);
+        const smokeTexture = new THREE.CanvasTexture(smokeCanvas);
+        smokeTexture.colorSpace = THREE.SRGBColorSpace;
+        const touchdownPuffs = Array.from({ length: 16 }, (_, index) => {
+          const material = new THREE.SpriteMaterial({ map: smokeTexture, color: 0xf2f4f8, transparent: true, opacity: 0, depthWrite: false, toneMapped: false });
+          const sprite = new THREE.Sprite(material);
+          sprite.visible = false;
+          touchdownSmoke.add(sprite);
+          const seed = index * 7919 + 13;
+          return { sprite, lateral: ((seed % 101) / 100 - .5) * 10, drift: 5 + (seed % 47) / 47 * 8, delay: (seed % 29) / 29 * .22, size: .65 + (seed % 37) / 37 * .55 };
+        });
+        const touchdownSmokeLife = 1.8;
+        const triggerTouchdownSmoke = (now, state) => {
+          if (smokeBurst) return;
+          smokeBurst = { t0: now, dist: flightPath.dTouch, lng: state.lng, lat: state.lat, heading: state.heading };
+        };
 
         const modelUrl = new URL('models/A320.glb', document.baseURI).href;
         new GLTFLoader().load(modelUrl, gltf => {
@@ -756,6 +791,7 @@
         const eye = new THREE.Matrix4().makeTranslation(0, 0, 20); // cancels the virtual camera's view transform
 
         const t = performance.now() / 1000;
+        if (planeState.dist >= flightPath.dTouch && !smokeBurst) triggerTouchdownSmoke(t, planeState);
         const strobeCycle = t % 1.4;
         const strobeOn = strobeCycle < 0.07 || (strobeCycle > 0.2 && strobeCycle < 0.27);
         const beaconOn = (t % 1.2) < 0.14;
@@ -824,6 +860,35 @@
         camera.projectionMatrix = matrix.clone().multiply(planeTransform).multiply(eye);
         renderer.clearDepth();
         renderer.render(planeScene, camera);
+
+        if (smokeBurst) {
+          const age = t - smokeBurst.t0;
+          if (age >= touchdownSmokeLife) {
+            touchdownPuffs.forEach(({ sprite }) => { sprite.visible = false; });
+          } else {
+            const back = headingVector(smokeBurst.heading + 180);
+            const right = headingVector(smokeBurst.heading + 90);
+            touchdownPuffs.forEach(({ sprite, lateral, drift, delay, size }) => {
+              const localAge = Math.max(0, age - delay);
+              const u = clamp(localAge / Math.max(.001, touchdownSmokeLife - delay), 0, 1);
+              if (u >= 1) { sprite.visible = false; return; }
+              const sample = stateAtDistance(Math.max(0, smokeBurst.dist - drift * (.4 + u)));
+              const latOffset = right.y * lateral / 111320;
+              const lngOffset = right.x * lateral / (111320 * Math.max(.15, Math.cos(rad(sample.lat))));
+              const sampleLng = sample.lng + lngOffset + 360 * Math.round((map.getCenter().lng - sample.lng) / 360);
+              const m = maplibregl.MercatorCoordinate.fromLngLat([sampleLng, sample.lat + latOffset], 0);
+              sprite.position.set(m.x, -m.y, m.z + (GROUND_OFFSET + .3 + u * .8) * scale);
+              const puffSize = (spanMeters / PLANE_MODEL_SPAN) * size * (1 + u * 1.5);
+              sprite.scale.set(puffSize, puffSize, 1);
+              sprite.material.opacity = .42 * smoothstep(clamp(u * 7, 0, 1)) * Math.pow(1 - u, 1.5);
+              sprite.visible = sprite.material.opacity > .01;
+            });
+            const smokeTransform = new THREE.Matrix4().makeTranslation(position.x, position.y, position.z).scale(flip);
+            camera.projectionMatrix = matrix.clone().multiply(smokeTransform).multiply(eye);
+            renderer.clearDepth();
+            renderer.render(touchdownSmoke, camera);
+          }
+        }
 
         // Trail: vertices are built relative to the plane (in float64, then uploaded), so there is no
         // float32 precision wobble at the huge mercator coordinates, and it is rebuilt every frame in
@@ -1357,6 +1422,31 @@
       </div>
       <div class="hud-progress" aria-hidden="true"><span class="hud-progress-fill" data-hud="fill"></span></div>`;
     layout.append(hud);
+    const phaseEl = document.createElement('div');
+    phaseEl.className = 'hud-phase';
+    phaseEl.setAttribute('aria-live', 'polite');
+    hud.append(phaseEl);
+    const phases = [
+      { at: 0, key: 'session.ready', until: .02 },
+      { at: .02, key: 'session.takingOff', until: .10 },
+      { at: .10, key: 'session.climbing', until: .28 },
+      { at: .28, key: 'session.cruising', until: .72 },
+      { at: .72, key: 'session.descent', until: .94 },
+      { at: .94, key: 'session.landing', until: .995 },
+      { at: .995, key: 'session.arrived', until: 1.01 }
+    ];
+    let currentPhase = null;
+    function updatePhase(fraction) {
+      const next = phases.find(phase => fraction >= phase.at && fraction < phase.until) || phases[phases.length - 1];
+      if (next === currentPhase) return;
+      currentPhase = next;
+      const text = window.StudyQAirwaysI18n?.t(next.key, { city: destination.city }) || next.key;
+      phaseEl.textContent = text;
+      phaseEl.classList.remove('is-entering');
+      void phaseEl.offsetWidth;
+      phaseEl.classList.add('is-entering');
+      window.setTimeout(() => phaseEl.classList.remove('is-entering'), 2600);
+    }
     const q = name => hud.querySelector(`[data-hud="${name}"]`);
 
     // Mirror the real timer, play button and camera toggle so the HUD never drifts out of sync.
@@ -1373,7 +1463,11 @@
     const observer = new MutationObserver(sync);
     [clock, modeText, playText, playIcon].forEach(el => observer.observe(el, { childList: true, characterData: true, subtree: true }));
     observer.observe(cameraToggle, { attributes: true, childList: true, characterData: true, subtree: true });
-    onProgress = pct => { q('pct').textContent = `${pct}% along route`; q('fill').style.width = `${pct}%`; };
+    onProgress = pct => {
+      q('pct').textContent = `${pct}% along route`;
+      q('fill').style.width = `${pct}%`;
+      updatePhase(pct / 100);
+    };
 
     // Auto-hide: while a flight is running the HUD fades to just the clock after a few quiet seconds.
     let idleTimer;

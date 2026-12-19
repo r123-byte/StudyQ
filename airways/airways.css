@@ -1307,3 +1307,20 @@ body.boarding-page .footer-bottom { border-top-color:rgba(255,255,255,.28); }
 body.boarding-page .footer-bottom p { color:rgba(255,255,255,.82); }
 @media (max-width:760px) { body.boarding-page .site-footer { padding:2.25rem 1.25rem 1.25rem; border-radius:1.5rem; margin-top:1.25rem; } }
 @media (prefers-reduced-transparency:reduce) { body.boarding-page .site-footer { -webkit-backdrop-filter:none; backdrop-filter:none; background:rgba(62,108,205,.92); } }
+/* Cinematic flight phase titles in the fullscreen map HUD. */
+.immersive-hud .hud-phase {
+  position:absolute; left:50%; top:46%; transform:translate(-50%,-50%);
+  font:700 clamp(1.4rem,3.2vw,2.6rem) 'Sofia Pro',sans-serif; letter-spacing:.02em;
+  color:#fff; text-shadow:0 2px 24px rgba(4,18,42,.75),0 0 60px rgba(98,186,255,.35);
+  opacity:0; pointer-events:none; text-align:center; white-space:nowrap; z-index:5;
+}
+.immersive-hud .hud-phase.is-entering { animation:hud-phase-in 2.6s ease both; }
+@keyframes hud-phase-in {
+  0% { opacity:0; transform:translate(-50%,-50%) scale(.94); letter-spacing:.18em; }
+  14% { opacity:1; transform:translate(-50%,-50%) scale(1); letter-spacing:.02em; }
+  78% { opacity:1; }
+  100% { opacity:0; transform:translate(-50%,-50%) scale(1.02); }
+}
+@media (prefers-reduced-motion:reduce) {
+  .immersive-hud .hud-phase.is-entering { animation-duration:.01ms; }
+}

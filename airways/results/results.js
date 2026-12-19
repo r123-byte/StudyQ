@@ -296,6 +296,25 @@
       return lerp(climbTable[lo], climbTable[Math.min(lo + 1, climbTable.length - 1)], i - lo);
     };
 
+    // ── Descent profile ─────────────────────────────────────────────
+    // The old profile was cruiseAlt * (1 - t)^1.25, which descends hardest the moment the
+    // descent starts and then floats for ages. This one ramps the descent rate in gently,
+    // holds a steady glide, then bleeds the rate off in the flare so the wheels kiss the
+    // runway. Altitude is the normalised integral of that rate, so the vertical speed is
+    // continuous (no kinks) from top of descent to touchdown.
+    const FLARE = 0.12;   // last 12% of the descent: flare, vertical speed -> 0
+    const RAMP = 0.08;    // first 8%: ease into the glide instead of dumping the nose
+    const descendRate = t => (t < RAMP ? smoothstep(t / RAMP) : t > 1 - FLARE ? 1 - smoothstep((t - (1 - FLARE)) / FLARE) : 1);
+    const DSTEP = 0.004;
+    const descentTable = [0];
+    for (let t = DSTEP; t <= 1 + DSTEP; t += DSTEP) descentTable.push(descentTable[descentTable.length - 1] + descendRate(t - DSTEP / 2) * DSTEP);
+    const descentTotal = descentTable[descentTable.length - 1];
+    const descentFraction = t => {
+      const i = clamp(t / DSTEP, 0, descentTable.length - 1);
+      const lo = Math.floor(i);
+      return lerp(descentTable[lo], descentTable[Math.min(lo + 1, descentTable.length - 1)], i - lo) / descentTotal;
+    };
+
     const alt = [];     // 0..1 fraction of cruise level (drives trail, bank, etc.)
     const altM = [];    // metres above the ground
     const pitch = [];
@@ -314,10 +333,18 @@
         h = cruiseAltM;
       } else if (dist < dTouch) {
         const t = (dist - dE) / (dTouch - dE);
-        h = cruiseAltM * Math.pow(1 - t, 1.25);
-        p = t < 0.88 ? -2.5 * Math.sin(Math.PI * Math.min(1, t / 0.88)) : lerp(0, 4, smoothstep((t - 0.88) / 0.12));
+        h = cruiseAltM * (1 - descentFraction(t));
+        // Pitch follows the real glide path: take the numerical slope of the descent
+        // profile, ease the nose over as the descent is established, then flare nose-up
+        // for touchdown. Continuous with 0 in cruise and with the rollout pitch after.
+        const dtt = 0.01;
+        const t0 = Math.max(0, t - dtt);
+        const t1 = Math.min(1, t + dtt);
+        const slope = cruiseAltM * (descentFraction(t1) - descentFraction(t0)) / ((t1 - t0) * (dTouch - dE));
+        const gammaDeg = -Math.atan(slope) * 180 / Math.PI;
+        p = clamp(gammaDeg, -6, 0) * smoothstep(t / 0.12) + 5 * smoothstep((t - 0.84) / 0.16);
       } else {
-        p = 4 * (1 - smoothstep((dist - dTouch) / 300));
+        p = 5 * (1 - smoothstep((dist - dTouch) / 300));
       }
       altM.push(h);
       alt.push(h / cruiseAltM);
@@ -352,7 +379,11 @@
     const w3 = t3 / focusSeconds;
     const cruiseSeconds = Math.max(1, focusSeconds - t1 - t3);
     const s0 = clamp((1.6 * dD / t1) / (dCruise / cruiseSeconds), 1, 2);
-    return { pts, cum, head, alt, altM, cruiseAltM, pitch, bank, dLift, dD, dE, dTouch, w1, w3, s0, end: cum[cum.length - 1], depRunway: dep.name, arrRunway: arr.name };
+    // Exponent of the landing deceleration, solved so the plane's speed at the top of
+    // descent matches the cruise speed it was just flying (no jolt when the legs hand over).
+    const routeEnd = cum[cum.length - 1];
+    const decelPower = clamp((2 - s0) * dCruise * w3 / (Math.max(1e-6, 1 - w1 - w3) * Math.max(1, routeEnd - dE)), 1.05, 3);
+    return { pts, cum, head, alt, altM, cruiseAltM, pitch, bank, dLift, dD, dE, dTouch, w1, w3, s0, decelPower, end: cum[cum.length - 1], depRunway: dep.name, arrRunway: arr.name };
   }
 
   // Maps timer progress (0..1) to a distance along the flight: accelerate hard on
@@ -363,7 +394,7 @@
     if (f <= flightPath.w1) return flightPath.dD * Math.pow(f / flightPath.w1, 1.6);
     if (f >= 1 - flightPath.w3) {
       const u = clamp((f - (1 - flightPath.w3)) / flightPath.w3, 0, 1);
-      return flightPath.dE + (flightPath.end - flightPath.dE) * (1 - Math.pow(1 - u, 1.6));
+      return flightPath.dE + (flightPath.end - flightPath.dE) * (1 - Math.pow(1 - u, flightPath.decelPower || 1.6));
     }
     const g = (f - flightPath.w1) / (1 - flightPath.w1 - flightPath.w3);
     return flightPath.dD + (flightPath.dE - flightPath.dD) * (g + (flightPath.s0 - 1) * g * (1 - g));
@@ -599,36 +630,34 @@
           root.traverse(object => { if (object.isMesh) { object.castShadow = false; object.frustumCulled = false; } });
           model = { root, parts: { strobes: [], beacons: [], landing: [], fans: detail.fans, gear: detail.gear } };
           gear = model.parts.gear;
-          // Visible tire smoke on touchdown / landing roll
+          // Tire smoke on touchdown / landing roll: a pool of billboard sprite puffs at the
+          // main gear. Sprites rather than THREE.Points: point size is not dependable under
+          // this layer's custom projection matrix, which is why the old puffs never showed.
           {
-            const count = 64;
-            const positions = new Float32Array(count * 3);
-            for (let i = 0; i < count; i += 1) positions[i * 3 + 1] = -99;
-            const geometry = new THREE.BufferGeometry();
-            geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-            const canvas = document.createElement('canvas');
-            canvas.width = canvas.height = 64;
-            const ctx = canvas.getContext('2d');
-            const g = ctx.createRadialGradient(32, 32, 1, 32, 32, 30);
-            g.addColorStop(0, 'rgba(255,255,255,0.95)');
-            g.addColorStop(0.25, 'rgba(210,210,210,0.7)');
-            g.addColorStop(0.6, 'rgba(160,160,160,0.28)');
-            g.addColorStop(1, 'rgba(120,120,120,0)');
-            ctx.fillStyle = g;
-            ctx.fillRect(0, 0, 64, 64);
-            const mapTex = new THREE.CanvasTexture(canvas);
-            mapTex.colorSpace = THREE.SRGBColorSpace;
-            const material = new THREE.PointsMaterial({
-              map: mapTex, size: 4.2, transparent: true, opacity: 0.75,
-              depthWrite: false, sizeAttenuation: true, color: 0xf2f2f2,
-              blending: THREE.NormalBlending
-            });
-            const smoke = new THREE.Points(geometry, material);
-            smoke.frustumCulled = false;
-            smoke.visible = false;
-            smoke.userData = { ages: new Float32Array(count), lives: new Float32Array(count), count, next: 0 };
-            modelRoot.add(smoke);
-            model.smoke = smoke;
+            const count = 44;
+            const puffCanvas = document.createElement('canvas');
+            puffCanvas.width = puffCanvas.height = 64;
+            const pctx = puffCanvas.getContext('2d');
+            const pg = pctx.createRadialGradient(32, 32, 1, 32, 32, 30);
+            pg.addColorStop(0, 'rgba(255,255,255,0.95)');
+            pg.addColorStop(0.3, 'rgba(216,216,216,0.65)');
+            pg.addColorStop(0.65, 'rgba(165,165,165,0.25)');
+            pg.addColorStop(1, 'rgba(130,130,130,0)');
+            pctx.fillStyle = pg;
+            pctx.fillRect(0, 0, 64, 64);
+            const puffTex = new THREE.CanvasTexture(puffCanvas);
+            puffTex.colorSpace = THREE.SRGBColorSpace;
+            const puffs = [];
+            for (let i = 0; i < count; i += 1) {
+              const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: puffTex, color: 0xf5f5f5, transparent: true, opacity: 0, depthWrite: false, toneMapped: false }));
+              sprite.position.set(-2.2, -3.4, 0);
+              sprite.scale.setScalar(1.4);
+              sprite.visible = false;
+              sprite.userData = { age: 0, life: 0, vx: 0, vy: 0, vz: 0 };
+              modelRoot.add(sprite);
+              puffs.push(sprite);
+            }
+            model.smoke = { puffs, next: 0, last: 0 };
           }
           planeScene.add(root);
           const shadow = root.clone(true);
@@ -738,46 +767,45 @@
         model.parts.strobes.forEach(light => { light.visible = strobeOn; });
         model.parts.beacons.forEach(light => { light.visible = beaconOn; });
 
-        // Tire smoke after touchdown — dense white puffs at the main gear
+        // Tire smoke after touchdown — white puffs streaming off the main wheels, densest
+        // right at touchdown and thinning out as the plane decelerates.
         if (model.smoke && flightPath) {
           const onRollout = planeState.dist >= flightPath.dTouch && altM < 8;
           const rollout = Math.max(1, flightPath.end - flightPath.dTouch);
-          const uRoll = (planeState.dist - flightPath.dTouch) / rollout;
+          const uRoll = clamp((planeState.dist - flightPath.dTouch) / rollout, 0, 1);
           // Strongest right after touchdown, fades toward a full stop
-          const intensity = onRollout ? Math.max(0, 1 - uRoll * 0.85) : 0;
+          const intensity = onRollout ? Math.max(0, 1 - uRoll * 0.8) : 0;
           const smoke = model.smoke;
-          const pos = smoke.geometry.attributes.position.array;
-          const ages = smoke.userData.ages;
-          const lives = smoke.userData.lives;
-          const count = smoke.userData.count;
+          const dtSmoke = clamp(t - smoke.last, 0, 0.05);
+          smoke.last = t;
           if (intensity > 0.05) {
-            const spawn = intensity > 0.4 ? 5 : 3;
+            const spawn = intensity > 0.4 ? 4 : 2;
             for (let s = 0; s < spawn; s += 1) {
-              const i = smoke.userData.next % count;
-              smoke.userData.next = i + 1;
-              const side = s % 2 === 0 ? 1 : -1;
-              pos[i * 3] = -2.15 + (Math.random() - 0.5) * 0.6;
-              pos[i * 3 + 1] = -3.15 + Math.random() * 0.35;
-              pos[i * 3 + 2] = side * (3.5 + Math.random() * 0.7);
-              ages[i] = 0;
-              lives[i] = 0.9 + Math.random() * 1.1;
+              const puff = smoke.puffs[smoke.next % smoke.puffs.length];
+              smoke.next += 1;
+              const side = smoke.next % 2 === 0 ? 1 : -1;
+              puff.position.set(-2.2 + (Math.random() - 0.5) * 0.5, -3.35 + Math.random() * 0.2, side * (3.85 + (Math.random() - 0.5) * 0.9));
+              puff.userData.age = 0;
+              puff.userData.life = 0.8 + Math.random() * 0.9;
+              puff.userData.vx = -(2.5 + Math.random() * 2);
+              puff.userData.vy = 1.2 + Math.random() * 0.8;
+              puff.userData.vz = (Math.random() - 0.5) * 0.5;
+              puff.visible = true;
             }
           }
-          let any = false;
-          for (let i = 0; i < count; i += 1) {
-            if (lives[i] <= 0) { pos[i * 3 + 1] = -99; continue; }
-            ages[i] += 0.018;
-            const u = ages[i] / lives[i];
-            if (u >= 1) { lives[i] = 0; pos[i * 3 + 1] = -99; continue; }
-            pos[i * 3] -= 0.05 + Math.random() * 0.04;
-            pos[i * 3 + 1] += 0.08 + Math.random() * 0.05;
-            pos[i * 3 + 2] += (Math.random() - 0.5) * 0.03;
-            any = true;
+          for (const puff of smoke.puffs) {
+            if (!puff.visible) continue;
+            const d = puff.userData;
+            d.age += dtSmoke;
+            const u = d.age / d.life;
+            if (u >= 1) { puff.visible = false; puff.material.opacity = 0; continue; }
+            puff.position.x += d.vx * dtSmoke;
+            puff.position.y += d.vy * dtSmoke;
+            puff.position.z += d.vz * dtSmoke;
+            d.vy *= Math.max(0, 1 - dtSmoke * 1.2);
+            puff.scale.setScalar(1.1 + u * 2.6);
+            puff.material.opacity = 0.6 * (1 - u) * Math.min(1, intensity * 1.6 + 0.25);
           }
-          smoke.geometry.attributes.position.needsUpdate = true;
-          smoke.material.opacity = 0.85 * Math.min(1, intensity * 1.4);
-          smoke.material.size = 3.6 + intensity * 2.2;
-          smoke.visible = any || intensity > 0.05;
         }
 
         const shadowOffset = heightNow * scale * 0.45;
@@ -1438,4 +1466,3 @@
   fullscreenButton.setAttribute('aria-label', 'Fullscreen flight');
   fullscreenButton.addEventListener('click', () => toggleImmersive());
 })();
-

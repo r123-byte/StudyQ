@@ -67,6 +67,7 @@
   let userPanned = false;
   let lockTime = 0;           // seconds since the camera mode last changed
   let cruiseZoom = 8;
+  let cameraZoom = null;
   let lastPct = -1;
   let lastFrame = 0;
   let lastSourceUpdate = 0;
@@ -974,6 +975,7 @@
   function setFollowing(on) {
     following = on;
     lockTime = 0;
+    cameraZoom = map ? map.getZoom() : null;
     applyZoomAnchor();
     if (!cameraToggle) return;
     cameraToggle.setAttribute('aria-pressed', String(on));
@@ -1000,14 +1002,13 @@
 
   // Zoom for the current stage of the flight: close on the runway, wider in the climb, widest at cruise.
   function scheduledZoom(state) {
-    const { dLift, dD, dE, dTouch } = flightPath;
-    const climbEnd = dD + 15000;
-    const descentStart = dE - 15000;
+    const { dLift, dD, dE, dTod, dFlareStart, dTouch } = flightPath;
     const d = state.dist;
     if (d <= dLift) return RUNWAY_ZOOM;
-    if (d < climbEnd) return lerp(RUNWAY_ZOOM, cruiseZoom, smoothstep((d - dLift) / (climbEnd - dLift)));
-    if (d <= descentStart) return cruiseZoom;
-    if (d < dTouch) return lerp(cruiseZoom, RUNWAY_ZOOM, smoothstep((d - descentStart) / (dTouch - descentStart)));
+    if (d < dD) return lerp(RUNWAY_ZOOM, cruiseZoom, smoothstep((d - dLift) / Math.max(1, dD - dLift)));
+    if (d <= dTod) return cruiseZoom;
+    if (d < dFlareStart) return lerp(cruiseZoom, RUNWAY_ZOOM, smoothstep((d - dTod) / Math.max(1, dFlareStart - dTod)));
+    if (d < dTouch) return lerp(RUNWAY_ZOOM, RUNWAY_ZOOM - 0.15, smoothstep((d - dFlareStart) / Math.max(1, dTouch - dFlareStart)));
     return RUNWAY_ZOOM;
   }
 
@@ -1027,7 +1028,13 @@
     // Aim a little ahead to cancel that. The shift is computed from the TARGET zoom, not the
     // camera's current zoom, so the correction never chases the camera (that feedback loop is
     // what made the follow jitter before).
-    const zoom = scheduledZoom(state) + userZoomOffset;
+    const targetZoom = scheduledZoom(state) + userZoomOffset;
+    if (cameraZoom === null) cameraZoom = map.getZoom();
+    // Zoom and position use separate easing. The zoom changes slowly at every stage,
+    // especially around take-off and landing, instead of jumping to the next runway/cruise level.
+    const zoomAlpha = 1 - Math.exp(-dt / 1.35);
+    cameraZoom = lerp(cameraZoom, targetZoom, zoomAlpha);
+    const zoom = cameraZoom;
     const metersPerPixel = 78271.51696402048 * Math.cos(rad(state.lat)) / Math.pow(2, zoom);
     const unitMeters = Math.max(PLANE_REAL_SPAN_M, PLANE_PIXEL_SPAN * planeZoomBoost(zoom, state) * metersPerPixel) / PLANE_MODEL_SPAN;
     const height = (GROUND_OFFSET + heightUnits(state.altM, state.alt, metersPerPixel, unitMeters)) * unitMeters;

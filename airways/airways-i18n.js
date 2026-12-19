@@ -340,36 +340,10 @@
   }
 
   function wirePicker() {
-    document.querySelectorAll('.language-option[data-language]').forEach(btn => {
-      btn.addEventListener('click', () => {
-        setLang(btn.getAttribute('data-language'));
-        const menu = document.getElementById('language-menu');
-        if (menu) menu.hidden = true;
-        const trigger = document.getElementById('language-trigger');
-        if (trigger) trigger.setAttribute('aria-expanded', 'false');
-      });
-    });
     const select = document.getElementById('language-select');
-    if (select) {
+    if (select && !select.dataset.airwaysI18nWired) {
+      select.dataset.airwaysI18nWired = '1';
       select.addEventListener('change', () => setLang(select.value));
-    }
-    // Toggle menu if the external picker script is missing
-    const trigger = document.getElementById('language-trigger');
-    const menu = document.getElementById('language-menu');
-    if (trigger && menu && !trigger.dataset.airwaysWired) {
-      trigger.dataset.airwaysWired = '1';
-      trigger.addEventListener('click', e => {
-        e.stopPropagation();
-        const open = menu.hidden;
-        menu.hidden = !open;
-        trigger.setAttribute('aria-expanded', String(open));
-      });
-      document.addEventListener('click', () => {
-        if (!menu.hidden) {
-          menu.hidden = true;
-          trigger.setAttribute('aria-expanded', 'false');
-        }
-      });
     }
   }
 

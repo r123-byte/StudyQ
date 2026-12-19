@@ -67,7 +67,6 @@
   let userPanned = false;
   let lockTime = 0;           // seconds since the camera mode last changed
   let cruiseZoom = 8;
-  let cameraZoom = null;
   let lastPct = -1;
   let lastFrame = 0;
   let lastSourceUpdate = 0;
@@ -267,42 +266,29 @@
     const dRotate = L1 * 0.6;    // rotation speed V_R reached: the nose starts coming up here
     const dD = cum[iD];
     const dE = cum[iE];
-    // iT marks the runway threshold; leave enough runway for the rollout after touchdown.
-    const flightEnd = cum[cum.length - 1];
-    const dTouch = Math.min(cum[iT] + 450, flightEnd - 50);
+    const dTouch = cum[iT] + 450;
 
-    // ── Vertical profile ────────────────────────────────────────────────
-    // Integrate flight-path angle over distance for a continuous climb, cruise, descent and flare.
-    const S = Math.max(1000, dD - dLift);
-    const G0 = 0.158;
-    const G_CRUISE = 0.044;
-    const SR = 400;
-    const SU = S * 0.65;
-    const SL = Math.max(400, S - SU);
+    // ── Take-off physics ──────────────────────────────────────────────
+    //  1. Ground roll, then rotation at V_R: pitch rises smoothly (about 3°/s) to ~10° while the wheels stay on the runway.
+    //  2. Lift-off: the aircraft only starts to climb here. The flight-path angle is 0 at the wheels-off moment and builds
+    //     to ~9° (an A320 climbs at roughly 3000 ft/min at ~160 kt, so about 9-10°) over the next few hundred metres.
+    //  3. Pitch attitude = flight-path angle + angle of attack (~5.5° at climb speed). The nose therefore goes on up to
+    //     ~14° just after lift-off, instead of hanging at 10° close to the ground.
+    //  4. The climb gradient then eases off as the aircraft accelerates, and it levels out smoothly at cruise level.
+    // Altitude is the integral of the gradient (in metres), so the shape of the climb is physical by construction.
+    const S = Math.max(1000, dD - dLift);   // ground distance available for the climb
+    const G0 = 0.158;                       // tan(9°)
+    const SR = 300;                         // metres to establish the climb angle after lift-off
+    const SU = S * 0.55;                    // where the climb starts to ease toward level flight
     const STEP = 25;
-    function climbBaseGradient(x) {
-      const rampIn = smoothstep(x / SR);
-      const easeToCruise = smoothstep(x / (SU * 0.7));
-      const gMid = lerp(G0, G_CRUISE, easeToCruise);
-      const levelOff = 1 - smoothstep((x - SU) / SL);
-      return rampIn * gMid * levelOff;
-    }
-    let climbIntegral = 0;
-    for (let x = STEP / 2; x < S; x += STEP) climbIntegral += climbBaseGradient(x) * STEP;
-    const targetAltM = clamp(S * 0.11, 2500, 11000);
-    const requestedClimbScale = climbIntegral > 0 ? targetAltM / climbIntegral : 1;
-    const G_DESC = Math.tan(3 * Math.PI / 180);
-    const FLARE_RAMP = 450;
-    const FLARE_ALT_M = G_DESC * FLARE_RAMP / 2;
-    const dFlareStart = dTouch - FLARE_RAMP;
-    const TOD_RAMP = Math.min(1800, Math.max(600, (dFlareStart - dD) * 0.12));
-    const maxCruiseAltM = Math.max(0, FLARE_ALT_M + G_DESC * (dFlareStart - dD - TOD_RAMP / 2));
-    const climbScale = Math.min(1.2, requestedClimbScale, maxCruiseAltM / Math.max(1, climbIntegral));
-    const climbGradient = x => climbBaseGradient(x) * climbScale;
+    const baseGradient = x => G0 * smoothstep(x / SR) * (1 - smoothstep((x - SU) / Math.max(1, S - SU)));
+    let integral = 0;
+    for (let x = STEP / 2; x < S; x += STEP) integral += baseGradient(x) * STEP;
+    // Cruise level follows from the available distance (short routes cruise lower).
+    const gradientScale = integral > 11000 ? 11000 / integral : integral < 2500 ? Math.min(1.2, 2500 / integral) : 1; // never steeper than ~11°
+    const gradient = x => baseGradient(x) * gradientScale;
     const climbTable = [0];
-    for (let x = STEP; x <= S + STEP; x += STEP) {
-      climbTable.push(climbTable[climbTable.length - 1] + climbGradient(x - STEP / 2) * STEP);
-    }
+    for (let x = STEP; x <= S + STEP; x += STEP) climbTable.push(climbTable[climbTable.length - 1] + gradient(x - STEP / 2) * STEP);
     const cruiseAltM = climbTable[Math.min(climbTable.length - 1, Math.round(S / STEP))];
     const climbAlt = x => {
       const i = clamp(x / STEP, 0, climbTable.length - 1);
@@ -310,57 +296,32 @@
       return lerp(climbTable[lo], climbTable[Math.min(lo + 1, climbTable.length - 1)], i - lo);
     };
 
-    const dTod = dFlareStart - (cruiseAltM - FLARE_ALT_M) / G_DESC - TOD_RAMP / 2;
-    const alt = [];
-    const altM = [];
+    const alt = [];     // 0..1 fraction of cruise level (drives trail, bank, etc.)
+    const altM = [];    // metres above the ground
     const pitch = [];
-    const descentIntegral = (from, to, gFrom, gTo) => {
-      if (to <= from) return 0;
-      const n = Math.max(8, Math.ceil((to - from) / 25));
-      const dt = (to - from) / n;
-      let sum = 0;
-      for (let k = 0; k < n; k += 1) sum += lerp(gFrom, gTo, smoothstep((k + 0.5) / n)) * dt;
-      return sum;
-    };
     cum.forEach(dist => {
       let h = 0;
-      let gamma = 0;
-      if (dist >= dLift && dist < dD) {
+      let p = 0;
+      if (dist < dLift) {
+        p = dist > dRotate ? 10 * smoothstep((dist - dRotate) / (dLift - dRotate)) : 0;
+      } else if (dist < dD) {
         const x = dist - dLift;
         h = Math.min(cruiseAltM, climbAlt(x));
-        gamma = Math.atan(climbGradient(x));
-      } else if (dist >= dD && dist <= dTod) {
+        const gammaDeg = Math.atan(gradient(x)) * 180 / Math.PI;
+        const aoaDeg = lerp(5.5, 0, smoothstep(x / S));
+        p = lerp(10, gammaDeg + aoaDeg, smoothstep(x / 600)); // continuous with the 10° at lift-off
+      } else if (dist <= dE) {
         h = cruiseAltM;
-      } else if (dist > dTod && dist < dTouch) {
-        const rampEnd = dTod + TOD_RAMP;
-        let drop = descentIntegral(dTod, Math.min(dist, rampEnd), 0, -G_DESC);
-        if (dist > rampEnd) drop += -G_DESC * (Math.min(dist, dFlareStart) - rampEnd);
-        if (dist > dFlareStart) drop += descentIntegral(dFlareStart, Math.min(dist, dTouch), -G_DESC, 0);
-        gamma = dist < rampEnd
-          ? -G_DESC * smoothstep((dist - dTod) / TOD_RAMP)
-          : dist < dFlareStart
-            ? -G_DESC
-            : -G_DESC * (1 - smoothstep((dist - dFlareStart) / FLARE_RAMP));
-        h = Math.max(0, cruiseAltM + drop);
-      }
-
-      let aoaDeg = 0;
-      if (dist < dLift) {
-        aoaDeg = dist > dRotate ? 10 * smoothstep((dist - dRotate) / Math.max(1, dLift - dRotate)) : 0;
-      } else if (dist < dD) {
-        aoaDeg = lerp(10, 2.5, smoothstep((dist - dLift) / Math.max(1, Math.min(1200, S * 0.25))));
-      } else if (dist <= dTod) {
-        aoaDeg = 2.5;
-      } else if (dist > dTod && dist < dTouch) {
-        aoaDeg = lerp(2.5, 7, smoothstep((dist - dFlareStart) / FLARE_RAMP));
-      } else if (dist >= dTouch) {
-        // Keep the pitch tied to the runway instead of letting the nose drift upward
-        // or the model's gear sink into the map during rollout.
-        aoaDeg = 7 * (1 - smoothstep((dist - dTouch) / 300));
+      } else if (dist < dTouch) {
+        const t = (dist - dE) / (dTouch - dE);
+        h = cruiseAltM * Math.pow(1 - t, 1.25);
+        p = t < 0.88 ? -2.5 * Math.sin(Math.PI * Math.min(1, t / 0.88)) : lerp(0, 4, smoothstep((t - 0.88) / 0.12));
+      } else {
+        p = 4 * (1 - smoothstep((dist - dTouch) / 300));
       }
       altM.push(h);
-      alt.push(cruiseAltM > 0 ? h / cruiseAltM : 0);
-      pitch.push(deg(gamma) + aoaDeg);
+      alt.push(h / cruiseAltM);
+      pitch.push(p);
     });
 
     // Bank angle follows how quickly the heading changes, smoothed so turns look gentle.
@@ -386,41 +347,23 @@
     // arrives exactly when the timer ends.
     const t3 = clamp(clamp(focusSeconds * 0.11, 150, 420) / focusSeconds, 0.001, 0.22) * focusSeconds;
     const dCruise = Math.max(1, dE - dD);
-    const t1 = clamp((2 * dD * (focusSeconds - t3)) / (2 * dCruise + 2 * dD), 20, focusSeconds * 0.18);
+    const t1 = clamp((1.6 * dD * (focusSeconds - t3)) / (2 * dCruise + 1.6 * dD), 20, focusSeconds * 0.18);
     const w1 = t1 / focusSeconds;
     const w3 = t3 / focusSeconds;
     const cruiseSeconds = Math.max(1, focusSeconds - t1 - t3);
-    const s0 = clamp((2 * dD / t1) / (dCruise / cruiseSeconds), 1, 2);
-    const routeEnd = cum[cum.length - 1];
-    const rolloutDistance = Math.max(1, routeEnd - dTouch);
-    const landingStartSpeed = dCruise * (2 - s0) / (1 - w1 - w3) * w3;
-    const landingDistance = Math.max(1, dTouch - dE);
-    let touchLow = 0;
-    let touchHigh = 1 - 1e-6;
-    for (let i = 0; i < 48; i += 1) {
-      const touchAt = (touchLow + touchHigh) / 2;
-      const touchdownSpeed = 2 * rolloutDistance / (1 - touchAt);
-      const approachDistance = (landingStartSpeed + touchdownSpeed) * touchAt / 2;
-      if (approachDistance < landingDistance) touchLow = touchAt;
-      else touchHigh = touchAt;
-    }
-    const landingTouchU = (touchLow + touchHigh) / 2;
-    const landingTouchSpeed = 2 * rolloutDistance / (1 - landingTouchU);
-    return { pts, cum, head, alt, altM, cruiseAltM, pitch, bank, dLift, dD, dE, dTod, dFlareStart, dTouch, w1, w3, s0, landingTouchU, landingStartSpeed, landingTouchSpeed, end: routeEnd, depRunway: dep.name, arrRunway: arr.name };
+    const s0 = clamp((1.6 * dD / t1) / (dCruise / cruiseSeconds), 1, 2);
+    return { pts, cum, head, alt, altM, cruiseAltM, pitch, bank, dLift, dD, dE, dTouch, w1, w3, s0, end: cum[cum.length - 1], depRunway: dep.name, arrRunway: arr.name };
   }
 
-  // Maps timer progress (0..1) to route distance with continuous speed through phase boundaries.
+  // Maps timer progress (0..1) to a distance along the flight: accelerate hard on
+  // take-off, ease from take-off speed into a constant cruise speed that is fitted to
+  // the time that is left, then decelerate on landing.
   function distanceAt(fraction) {
     const f = clamp(fraction, 0, 1);
-    if (f <= flightPath.w1) return flightPath.dD * Math.pow(f / flightPath.w1, 2);
+    if (f <= flightPath.w1) return flightPath.dD * Math.pow(f / flightPath.w1, 1.6);
     if (f >= 1 - flightPath.w3) {
       const u = clamp((f - (1 - flightPath.w3)) / flightPath.w3, 0, 1);
-      if (u <= flightPath.landingTouchU) {
-        const acceleration = (flightPath.landingTouchSpeed - flightPath.landingStartSpeed) / flightPath.landingTouchU;
-        return flightPath.dE + flightPath.landingStartSpeed * u + 0.5 * acceleration * u * u;
-      }
-      const rolloutU = (u - flightPath.landingTouchU) / (1 - flightPath.landingTouchU);
-      return flightPath.dTouch + (flightPath.end - flightPath.dTouch) * (1 - (1 - rolloutU) ** 2);
+      return flightPath.dE + (flightPath.end - flightPath.dE) * (1 - Math.pow(1 - u, 1.6));
     }
     const g = (f - flightPath.w1) / (1 - flightPath.w1 - flightPath.w3);
     return flightPath.dD + (flightPath.dE - flightPath.dD) * (g + (flightPath.s0 - 1) * g * (1 - g));
@@ -551,7 +494,6 @@
     let shadowScene;
     let renderer;
     let model;
-    let smokeBurst = null;
     let modelReady = false;
     let gear;
     let environmentReady = false;
@@ -618,32 +560,6 @@
           makeRibbon({ side: -1, w0: 0.1, w1: 0.2, alpha: 0.95 }),     // port engine
           makeRibbon({ side: 1, w0: 0.1, w1: 0.2, alpha: 0.95 })       // starboard engine
         ];
-        // A single short runway smoke cloud at first touchdown; existing wheel smoke remains intact.
-        const touchdownSmoke = new THREE.Scene();
-        const smokeCanvas = document.createElement('canvas');
-        smokeCanvas.width = smokeCanvas.height = 64;
-        const smokeContext = smokeCanvas.getContext('2d');
-        const smokeGradient = smokeContext.createRadialGradient(32, 32, 0, 32, 32, 32);
-        smokeGradient.addColorStop(0, 'rgba(255,255,255,.9)');
-        smokeGradient.addColorStop(.4, 'rgba(220,224,230,.5)');
-        smokeGradient.addColorStop(1, 'rgba(200,204,210,0)');
-        smokeContext.fillStyle = smokeGradient;
-        smokeContext.fillRect(0, 0, 64, 64);
-        const smokeTexture = new THREE.CanvasTexture(smokeCanvas);
-        smokeTexture.colorSpace = THREE.SRGBColorSpace;
-        const touchdownPuffs = Array.from({ length: 16 }, (_, index) => {
-          const material = new THREE.SpriteMaterial({ map: smokeTexture, color: 0xf2f4f8, transparent: true, opacity: 0, depthWrite: false, toneMapped: false });
-          const sprite = new THREE.Sprite(material);
-          sprite.visible = false;
-          touchdownSmoke.add(sprite);
-          const seed = index * 7919 + 13;
-          return { sprite, lateral: ((seed % 101) / 100 - .5) * 10, drift: 5 + (seed % 47) / 47 * 8, delay: (seed % 29) / 29 * .22, size: .65 + (seed % 37) / 37 * .55 };
-        });
-        const touchdownSmokeLife = 1.8;
-        const triggerTouchdownSmoke = (now, state) => {
-          if (smokeBurst) return;
-          smokeBurst = { t0: now, dist: flightPath.dTouch, lng: state.lng, lat: state.lat, heading: state.heading };
-        };
 
         const modelUrl = new URL('models/A320.glb', document.baseURI).href;
         new GLTFLoader().load(modelUrl, gltf => {
@@ -683,34 +599,36 @@
           root.traverse(object => { if (object.isMesh) { object.castShadow = false; object.frustumCulled = false; } });
           model = { root, parts: { strobes: [], beacons: [], landing: [], fans: detail.fans, gear: detail.gear } };
           gear = model.parts.gear;
-          // Tire smoke on touchdown / landing roll: a pool of billboard sprite puffs at the
-          // main gear. Sprites rather than THREE.Points: point size is not dependable under
-          // this layer's custom projection matrix, which is why the old puffs never showed.
+          // Visible tire smoke on touchdown / landing roll
           {
-            const count = 44;
-            const puffCanvas = document.createElement('canvas');
-            puffCanvas.width = puffCanvas.height = 64;
-            const pctx = puffCanvas.getContext('2d');
-            const pg = pctx.createRadialGradient(32, 32, 1, 32, 32, 30);
-            pg.addColorStop(0, 'rgba(255,255,255,0.95)');
-            pg.addColorStop(0.3, 'rgba(216,216,216,0.65)');
-            pg.addColorStop(0.65, 'rgba(165,165,165,0.25)');
-            pg.addColorStop(1, 'rgba(130,130,130,0)');
-            pctx.fillStyle = pg;
-            pctx.fillRect(0, 0, 64, 64);
-            const puffTex = new THREE.CanvasTexture(puffCanvas);
-            puffTex.colorSpace = THREE.SRGBColorSpace;
-            const puffs = [];
-            for (let i = 0; i < count; i += 1) {
-              const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: puffTex, color: 0xf5f5f5, transparent: true, opacity: 0, depthWrite: false, toneMapped: false }));
-              sprite.position.set(-2.2, -3.4, 0);
-              sprite.scale.setScalar(1.4);
-              sprite.visible = false;
-              sprite.userData = { age: 0, life: 0, vx: 0, vy: 0, vz: 0 };
-              modelRoot.add(sprite);
-              puffs.push(sprite);
-            }
-            model.smoke = { puffs, next: 0, last: 0 };
+            const count = 64;
+            const positions = new Float32Array(count * 3);
+            for (let i = 0; i < count; i += 1) positions[i * 3 + 1] = -99;
+            const geometry = new THREE.BufferGeometry();
+            geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+            const canvas = document.createElement('canvas');
+            canvas.width = canvas.height = 64;
+            const ctx = canvas.getContext('2d');
+            const g = ctx.createRadialGradient(32, 32, 1, 32, 32, 30);
+            g.addColorStop(0, 'rgba(255,255,255,0.95)');
+            g.addColorStop(0.25, 'rgba(210,210,210,0.7)');
+            g.addColorStop(0.6, 'rgba(160,160,160,0.28)');
+            g.addColorStop(1, 'rgba(120,120,120,0)');
+            ctx.fillStyle = g;
+            ctx.fillRect(0, 0, 64, 64);
+            const mapTex = new THREE.CanvasTexture(canvas);
+            mapTex.colorSpace = THREE.SRGBColorSpace;
+            const material = new THREE.PointsMaterial({
+              map: mapTex, size: 4.2, transparent: true, opacity: 0.75,
+              depthWrite: false, sizeAttenuation: true, color: 0xf2f2f2,
+              blending: THREE.NormalBlending
+            });
+            const smoke = new THREE.Points(geometry, material);
+            smoke.frustumCulled = false;
+            smoke.visible = false;
+            smoke.userData = { ages: new Float32Array(count), lives: new Float32Array(count), count, next: 0 };
+            modelRoot.add(smoke);
+            model.smoke = smoke;
           }
           planeScene.add(root);
           const shadow = root.clone(true);
@@ -809,58 +727,57 @@
         const eye = new THREE.Matrix4().makeTranslation(0, 0, 20); // cancels the virtual camera's view transform
 
         const t = performance.now() / 1000;
-        if (planeState.dist >= flightPath.dTouch && !smokeBurst) triggerTouchdownSmoke(t, planeState);
         const strobeCycle = t % 1.4;
         const strobeOn = strobeCycle < 0.07 || (strobeCycle > 0.2 && strobeCycle < 0.27);
         const beaconOn = (t % 1.2) < 0.14;
         const gearDown = altM < 90; // retracted shortly after lift-off, once the climb is established
-        model.root.visible = true;
-        model.parts.gear.visible = planeState.dist >= flightPath.dTouch ? true : gearDown;
-        if (model.shadowGear) model.shadowGear.visible = planeState.dist >= flightPath.dTouch ? true : gearDown;
+        model.parts.gear.visible = gearDown;
+        if (model.shadowGear) model.shadowGear.visible = gearDown;
         model.parts.fans.forEach((fan, index) => { fan.rotation.x = t * (index ? 9 : 9.7); });
         model.parts.landing.forEach(light => { light.visible = altM < 3050; }); // on below 10,000 ft
         model.parts.strobes.forEach(light => { light.visible = strobeOn; });
         model.parts.beacons.forEach(light => { light.visible = beaconOn; });
 
-        // Tire smoke after touchdown — white puffs streaming off the main wheels, densest
-        // right at touchdown and thinning out as the plane decelerates.
+        // Tire smoke after touchdown — dense white puffs at the main gear
         if (model.smoke && flightPath) {
           const onRollout = planeState.dist >= flightPath.dTouch && altM < 8;
           const rollout = Math.max(1, flightPath.end - flightPath.dTouch);
-          const uRoll = clamp((planeState.dist - flightPath.dTouch) / rollout, 0, 1);
+          const uRoll = (planeState.dist - flightPath.dTouch) / rollout;
           // Strongest right after touchdown, fades toward a full stop
-          const intensity = onRollout ? Math.max(0, 1 - uRoll * 0.8) : 0;
+          const intensity = onRollout ? Math.max(0, 1 - uRoll * 0.85) : 0;
           const smoke = model.smoke;
-          const dtSmoke = clamp(t - smoke.last, 0, 0.05);
-          smoke.last = t;
+          const pos = smoke.geometry.attributes.position.array;
+          const ages = smoke.userData.ages;
+          const lives = smoke.userData.lives;
+          const count = smoke.userData.count;
           if (intensity > 0.05) {
-            const spawn = intensity > 0.4 ? 4 : 2;
+            const spawn = intensity > 0.4 ? 5 : 3;
             for (let s = 0; s < spawn; s += 1) {
-              const puff = smoke.puffs[smoke.next % smoke.puffs.length];
-              smoke.next += 1;
-              const side = smoke.next % 2 === 0 ? 1 : -1;
-              puff.position.set(-2.2 + (Math.random() - 0.5) * 0.5, -3.35 + Math.random() * 0.2, side * (3.85 + (Math.random() - 0.5) * 0.9));
-              puff.userData.age = 0;
-              puff.userData.life = 0.8 + Math.random() * 0.9;
-              puff.userData.vx = -(2.5 + Math.random() * 2);
-              puff.userData.vy = 1.2 + Math.random() * 0.8;
-              puff.userData.vz = (Math.random() - 0.5) * 0.5;
-              puff.visible = true;
+              const i = smoke.userData.next % count;
+              smoke.userData.next = i + 1;
+              const side = s % 2 === 0 ? 1 : -1;
+              pos[i * 3] = -2.15 + (Math.random() - 0.5) * 0.6;
+              pos[i * 3 + 1] = -3.15 + Math.random() * 0.35;
+              pos[i * 3 + 2] = side * (3.5 + Math.random() * 0.7);
+              ages[i] = 0;
+              lives[i] = 0.9 + Math.random() * 1.1;
             }
           }
-          for (const puff of smoke.puffs) {
-            if (!puff.visible) continue;
-            const d = puff.userData;
-            d.age += dtSmoke;
-            const u = d.age / d.life;
-            if (u >= 1) { puff.visible = false; puff.material.opacity = 0; continue; }
-            puff.position.x += d.vx * dtSmoke;
-            puff.position.y += d.vy * dtSmoke;
-            puff.position.z += d.vz * dtSmoke;
-            d.vy *= Math.max(0, 1 - dtSmoke * 1.2);
-            puff.scale.setScalar(1.1 + u * 2.6);
-            puff.material.opacity = 0.6 * (1 - u) * Math.min(1, intensity * 1.6 + 0.25);
+          let any = false;
+          for (let i = 0; i < count; i += 1) {
+            if (lives[i] <= 0) { pos[i * 3 + 1] = -99; continue; }
+            ages[i] += 0.018;
+            const u = ages[i] / lives[i];
+            if (u >= 1) { lives[i] = 0; pos[i * 3 + 1] = -99; continue; }
+            pos[i * 3] -= 0.05 + Math.random() * 0.04;
+            pos[i * 3 + 1] += 0.08 + Math.random() * 0.05;
+            pos[i * 3 + 2] += (Math.random() - 0.5) * 0.03;
+            any = true;
           }
+          smoke.geometry.attributes.position.needsUpdate = true;
+          smoke.material.opacity = 0.85 * Math.min(1, intensity * 1.4);
+          smoke.material.size = 3.6 + intensity * 2.2;
+          smoke.visible = any || intensity > 0.05;
         }
 
         const shadowOffset = heightNow * scale * 0.45;
@@ -879,35 +796,6 @@
         camera.projectionMatrix = matrix.clone().multiply(planeTransform).multiply(eye);
         renderer.clearDepth();
         renderer.render(planeScene, camera);
-
-        if (smokeBurst) {
-          const age = t - smokeBurst.t0;
-          if (age >= touchdownSmokeLife) {
-            touchdownPuffs.forEach(({ sprite }) => { sprite.visible = false; });
-          } else {
-            const back = headingVector(smokeBurst.heading + 180);
-            const right = headingVector(smokeBurst.heading + 90);
-            touchdownPuffs.forEach(({ sprite, lateral, drift, delay, size }) => {
-              const localAge = Math.max(0, age - delay);
-              const u = clamp(localAge / Math.max(.001, touchdownSmokeLife - delay), 0, 1);
-              if (u >= 1) { sprite.visible = false; return; }
-              const sample = stateAtDistance(Math.max(0, smokeBurst.dist - drift * (.4 + u)));
-              const latOffset = right.y * lateral / 111320;
-              const lngOffset = right.x * lateral / (111320 * Math.max(.15, Math.cos(rad(sample.lat))));
-              const sampleLng = sample.lng + lngOffset + 360 * Math.round((map.getCenter().lng - sample.lng) / 360);
-              const m = maplibregl.MercatorCoordinate.fromLngLat([sampleLng, sample.lat + latOffset], 0);
-              sprite.position.set(m.x, -m.y, m.z + (GROUND_OFFSET + .3 + u * .8) * scale);
-              const puffSize = (spanMeters / PLANE_MODEL_SPAN) * size * (1 + u * 1.5);
-              sprite.scale.set(puffSize, puffSize, 1);
-              sprite.material.opacity = .42 * smoothstep(clamp(u * 7, 0, 1)) * Math.pow(1 - u, 1.5);
-              sprite.visible = sprite.material.opacity > .01;
-            });
-            const smokeTransform = new THREE.Matrix4().makeTranslation(position.x, position.y, position.z).scale(flip);
-            camera.projectionMatrix = matrix.clone().multiply(smokeTransform).multiply(eye);
-            renderer.clearDepth();
-            renderer.render(touchdownSmoke, camera);
-          }
-        }
 
         // Trail: vertices are built relative to the plane (in float64, then uploaded), so there is no
         // float32 precision wobble at the huge mercator coordinates, and it is rebuilt every frame in
@@ -993,7 +881,6 @@
   function setFollowing(on) {
     following = on;
     lockTime = 0;
-    cameraZoom = map ? map.getZoom() : null;
     applyZoomAnchor();
     if (!cameraToggle) return;
     cameraToggle.setAttribute('aria-pressed', String(on));
@@ -1020,13 +907,14 @@
 
   // Zoom for the current stage of the flight: close on the runway, wider in the climb, widest at cruise.
   function scheduledZoom(state) {
-    const { dLift, dD, dE, dTod, dFlareStart, dTouch } = flightPath;
+    const { dLift, dD, dE, dTouch } = flightPath;
+    const climbEnd = dD + 15000;
+    const descentStart = dE - 15000;
     const d = state.dist;
     if (d <= dLift) return RUNWAY_ZOOM;
-    if (d < dD) return lerp(RUNWAY_ZOOM, cruiseZoom, smoothstep((d - dLift) / Math.max(1, dD - dLift)));
-    if (d <= dTod) return cruiseZoom;
-    if (d < dFlareStart) return lerp(cruiseZoom, RUNWAY_ZOOM, smoothstep((d - dTod) / Math.max(1, dFlareStart - dTod)));
-    if (d < dTouch) return lerp(RUNWAY_ZOOM, RUNWAY_ZOOM - 0.15, smoothstep((d - dFlareStart) / Math.max(1, dTouch - dFlareStart)));
+    if (d < climbEnd) return lerp(RUNWAY_ZOOM, cruiseZoom, smoothstep((d - dLift) / (climbEnd - dLift)));
+    if (d <= descentStart) return cruiseZoom;
+    if (d < dTouch) return lerp(cruiseZoom, RUNWAY_ZOOM, smoothstep((d - descentStart) / (dTouch - descentStart)));
     return RUNWAY_ZOOM;
   }
 
@@ -1046,13 +934,7 @@
     // Aim a little ahead to cancel that. The shift is computed from the TARGET zoom, not the
     // camera's current zoom, so the correction never chases the camera (that feedback loop is
     // what made the follow jitter before).
-    const targetZoom = scheduledZoom(state) + userZoomOffset;
-    if (cameraZoom === null) cameraZoom = map.getZoom();
-    // Zoom and position use separate easing. The zoom changes slowly at every stage,
-    // especially around take-off and landing, instead of jumping to the next runway/cruise level.
-    const zoomAlpha = 1 - Math.exp(-dt / 1.35);
-    cameraZoom = lerp(cameraZoom, targetZoom, zoomAlpha);
-    const zoom = cameraZoom;
+    const zoom = scheduledZoom(state) + userZoomOffset;
     const metersPerPixel = 78271.51696402048 * Math.cos(rad(state.lat)) / Math.pow(2, zoom);
     const unitMeters = Math.max(PLANE_REAL_SPAN_M, PLANE_PIXEL_SPAN * planeZoomBoost(zoom, state) * metersPerPixel) / PLANE_MODEL_SPAN;
     const height = (GROUND_OFFSET + heightUnits(state.altM, state.alt, metersPerPixel, unitMeters)) * unitMeters;
@@ -1447,31 +1329,6 @@
       </div>
       <div class="hud-progress" aria-hidden="true"><span class="hud-progress-fill" data-hud="fill"></span></div>`;
     layout.append(hud);
-    const phaseEl = document.createElement('div');
-    phaseEl.className = 'hud-phase';
-    phaseEl.setAttribute('aria-live', 'polite');
-    hud.append(phaseEl);
-    const phases = [
-      { at: 0, key: 'session.ready', until: .02 },
-      { at: .02, key: 'session.takingOff', until: .10 },
-      { at: .10, key: 'session.climbing', until: .28 },
-      { at: .28, key: 'session.cruising', until: .72 },
-      { at: .72, key: 'session.descent', until: .94 },
-      { at: .94, key: 'session.landing', until: .995 },
-      { at: .995, key: 'session.arrived', until: 1.01 }
-    ];
-    let currentPhase = null;
-    function updatePhase(fraction) {
-      const next = phases.find(phase => fraction >= phase.at && fraction < phase.until) || phases[phases.length - 1];
-      if (next === currentPhase) return;
-      currentPhase = next;
-      const text = window.StudyQAirwaysI18n?.t(next.key, { city: destination.city }) || next.key;
-      phaseEl.textContent = text;
-      phaseEl.classList.remove('is-entering');
-      void phaseEl.offsetWidth;
-      phaseEl.classList.add('is-entering');
-      window.setTimeout(() => phaseEl.classList.remove('is-entering'), 2600);
-    }
     const q = name => hud.querySelector(`[data-hud="${name}"]`);
 
     // Mirror the real timer, play button and camera toggle so the HUD never drifts out of sync.
@@ -1488,11 +1345,7 @@
     const observer = new MutationObserver(sync);
     [clock, modeText, playText, playIcon].forEach(el => observer.observe(el, { childList: true, characterData: true, subtree: true }));
     observer.observe(cameraToggle, { attributes: true, childList: true, characterData: true, subtree: true });
-    onProgress = pct => {
-      q('pct').textContent = `${pct}% along route`;
-      q('fill').style.width = `${pct}%`;
-      updatePhase(pct / 100);
-    };
+    onProgress = pct => { q('pct').textContent = `${pct}% along route`; q('fill').style.width = `${pct}%`; };
 
     // Auto-hide: while a flight is running the HUD fades to just the clock after a few quiet seconds.
     let idleTimer;
@@ -1585,3 +1438,4 @@
   fullscreenButton.setAttribute('aria-label', 'Fullscreen flight');
   fullscreenButton.addEventListener('click', () => toggleImmersive());
 })();
+

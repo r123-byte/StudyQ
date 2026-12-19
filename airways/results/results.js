@@ -267,11 +267,9 @@
     const dRotate = L1 * 0.6;    // rotation speed V_R reached: the nose starts coming up here
     const dD = cum[iD];
     const dE = cum[iE];
-    // iT is at the end of the final approach. The threshold is 14 km further along
-    // the runway approach segment; touchdown is 450 m beyond that threshold.
+    // iT marks the runway threshold; leave enough runway for the rollout after touchdown.
     const flightEnd = cum[cum.length - 1];
-    const touchdownAtThreshold = cum[iT] + 14000;
-    const dTouch = Math.min(touchdownAtThreshold + 450, flightEnd - 300);
+    const dTouch = Math.min(cum[iT] + 450, flightEnd - 50);
 
     // ── Vertical profile ────────────────────────────────────────────────
     // Integrate flight-path angle over distance for a continuous climb, cruise, descent and flare.
@@ -292,7 +290,14 @@
     let climbIntegral = 0;
     for (let x = STEP / 2; x < S; x += STEP) climbIntegral += climbBaseGradient(x) * STEP;
     const targetAltM = clamp(S * 0.11, 2500, 11000);
-    const climbScale = climbIntegral > 0 ? targetAltM / climbIntegral : 1;
+    const requestedClimbScale = climbIntegral > 0 ? targetAltM / climbIntegral : 1;
+    const G_DESC = Math.tan(3 * Math.PI / 180);
+    const FLARE_RAMP = 450;
+    const FLARE_ALT_M = G_DESC * FLARE_RAMP / 2;
+    const dFlareStart = dTouch - FLARE_RAMP;
+    const TOD_RAMP = Math.min(1800, Math.max(600, (dFlareStart - dD) * 0.12));
+    const maxCruiseAltM = Math.max(0, FLARE_ALT_M + G_DESC * (dFlareStart - dD - TOD_RAMP / 2));
+    const climbScale = Math.min(1.2, requestedClimbScale, maxCruiseAltM / Math.max(1, climbIntegral));
     const climbGradient = x => climbBaseGradient(x) * climbScale;
     const climbTable = [0];
     for (let x = STEP; x <= S + STEP; x += STEP) {
@@ -305,11 +310,7 @@
       return lerp(climbTable[lo], climbTable[Math.min(lo + 1, climbTable.length - 1)], i - lo);
     };
 
-    const G_DESC = Math.tan(3 * Math.PI / 180);
-    const FLARE_ALT_M = 120;
-    const dFlareStart = dTouch - 450;
-    const dTod = clamp(dE - (cruiseAltM - FLARE_ALT_M) / G_DESC, dD + 1, dE - 451);
-    const FLARE_RAMP = 450;
+    const dTod = dFlareStart - (cruiseAltM - FLARE_ALT_M) / G_DESC - TOD_RAMP / 2;
     const alt = [];
     const altM = [];
     const pitch = [];
@@ -331,21 +332,15 @@
       } else if (dist >= dD && dist <= dTod) {
         h = cruiseAltM;
       } else if (dist > dTod && dist < dTouch) {
-        let drop = 0;
-        if (dist <= dE) {
-          const to = Math.min(dist, dE);
-          const u = smoothstep((to - dTod) / Math.max(1, dE - dTod));
-          drop = descentIntegral(dTod, to, 0, -G_DESC);
-          gamma = -G_DESC * u;
-        } else {
-          drop = descentIntegral(dTod, dE, 0, -G_DESC);
-          if (dist > dE) drop += -G_DESC * (Math.min(dist, dFlareStart) - dE);
-          if (dist > dFlareStart) {
-            const to = Math.min(dist, dTouch);
-            drop += descentIntegral(dFlareStart, to, -G_DESC, 0);
-            gamma = -G_DESC * (1 - smoothstep((dist - dFlareStart) / FLARE_RAMP));
-          } else gamma = -G_DESC;
-        }
+        const rampEnd = dTod + TOD_RAMP;
+        let drop = descentIntegral(dTod, Math.min(dist, rampEnd), 0, -G_DESC);
+        if (dist > rampEnd) drop += -G_DESC * (Math.min(dist, dFlareStart) - rampEnd);
+        if (dist > dFlareStart) drop += descentIntegral(dFlareStart, Math.min(dist, dTouch), -G_DESC, 0);
+        gamma = dist < rampEnd
+          ? -G_DESC * smoothstep((dist - dTod) / TOD_RAMP)
+          : dist < dFlareStart
+            ? -G_DESC
+            : -G_DESC * (1 - smoothstep((dist - dFlareStart) / FLARE_RAMP));
         h = Math.max(0, cruiseAltM + drop);
       }
 
@@ -353,13 +348,15 @@
       if (dist < dLift) {
         aoaDeg = dist > dRotate ? 10 * smoothstep((dist - dRotate) / Math.max(1, dLift - dRotate)) : 0;
       } else if (dist < dD) {
-        aoaDeg = lerp(5.5, 0, smoothstep((dist - dLift) / S));
+        aoaDeg = lerp(10, 2.5, smoothstep((dist - dLift) / Math.max(1, Math.min(1200, S * 0.25))));
+      } else if (dist <= dTod) {
+        aoaDeg = 2.5;
       } else if (dist > dTod && dist < dTouch) {
         aoaDeg = lerp(2.5, 7, smoothstep((dist - dFlareStart) / FLARE_RAMP));
       } else if (dist >= dTouch) {
         // Keep the pitch tied to the runway instead of letting the nose drift upward
         // or the model's gear sink into the map during rollout.
-        aoaDeg = 2 * (1 - smoothstep((dist - dTouch) / 300));
+        aoaDeg = 7 * (1 - smoothstep((dist - dTouch) / 300));
       }
       altM.push(h);
       alt.push(cruiseAltM > 0 ? h / cruiseAltM : 0);
@@ -389,27 +386,41 @@
     // arrives exactly when the timer ends.
     const t3 = clamp(clamp(focusSeconds * 0.11, 150, 420) / focusSeconds, 0.001, 0.22) * focusSeconds;
     const dCruise = Math.max(1, dE - dD);
-    const t1 = clamp((1.6 * dD * (focusSeconds - t3)) / (2 * dCruise + 1.6 * dD), 20, focusSeconds * 0.18);
+    const t1 = clamp((2 * dD * (focusSeconds - t3)) / (2 * dCruise + 2 * dD), 20, focusSeconds * 0.18);
     const w1 = t1 / focusSeconds;
     const w3 = t3 / focusSeconds;
     const cruiseSeconds = Math.max(1, focusSeconds - t1 - t3);
-    const s0 = clamp((1.6 * dD / t1) / (dCruise / cruiseSeconds), 1, 2);
-    // Exponent of the landing deceleration, solved so the plane's speed at the top of
-    // descent matches the cruise speed it was just flying (no jolt when the legs hand over).
+    const s0 = clamp((2 * dD / t1) / (dCruise / cruiseSeconds), 1, 2);
     const routeEnd = cum[cum.length - 1];
-    const decelPower = clamp((2 - s0) * dCruise * w3 / (Math.max(1e-6, 1 - w1 - w3) * Math.max(1, routeEnd - dE)), 1.05, 3);
-    return { pts, cum, head, alt, altM, cruiseAltM, pitch, bank, dLift, dD, dE, dTod, dFlareStart, dTouch, w1, w3, s0, decelPower, end: cum[cum.length - 1], depRunway: dep.name, arrRunway: arr.name };
+    const rolloutDistance = Math.max(1, routeEnd - dTouch);
+    const landingStartSpeed = dCruise * (2 - s0) / (1 - w1 - w3) * w3;
+    const landingDistance = Math.max(1, dTouch - dE);
+    let touchLow = 0;
+    let touchHigh = 1 - 1e-6;
+    for (let i = 0; i < 48; i += 1) {
+      const touchAt = (touchLow + touchHigh) / 2;
+      const touchdownSpeed = 2 * rolloutDistance / (1 - touchAt);
+      const approachDistance = (landingStartSpeed + touchdownSpeed) * touchAt / 2;
+      if (approachDistance < landingDistance) touchLow = touchAt;
+      else touchHigh = touchAt;
+    }
+    const landingTouchU = (touchLow + touchHigh) / 2;
+    const landingTouchSpeed = 2 * rolloutDistance / (1 - landingTouchU);
+    return { pts, cum, head, alt, altM, cruiseAltM, pitch, bank, dLift, dD, dE, dTod, dFlareStart, dTouch, w1, w3, s0, landingTouchU, landingStartSpeed, landingTouchSpeed, end: routeEnd, depRunway: dep.name, arrRunway: arr.name };
   }
 
-  // Maps timer progress (0..1) to a distance along the flight: accelerate hard on
-  // take-off, ease from take-off speed into a constant cruise speed that is fitted to
-  // the time that is left, then decelerate on landing.
+  // Maps timer progress (0..1) to route distance with continuous speed through phase boundaries.
   function distanceAt(fraction) {
     const f = clamp(fraction, 0, 1);
-    if (f <= flightPath.w1) return flightPath.dD * Math.pow(f / flightPath.w1, 1.6);
+    if (f <= flightPath.w1) return flightPath.dD * Math.pow(f / flightPath.w1, 2);
     if (f >= 1 - flightPath.w3) {
       const u = clamp((f - (1 - flightPath.w3)) / flightPath.w3, 0, 1);
-      return flightPath.dE + (flightPath.end - flightPath.dE) * (1 - Math.pow(1 - u, flightPath.decelPower || 1.6));
+      if (u <= flightPath.landingTouchU) {
+        const acceleration = (flightPath.landingTouchSpeed - flightPath.landingStartSpeed) / flightPath.landingTouchU;
+        return flightPath.dE + flightPath.landingStartSpeed * u + 0.5 * acceleration * u * u;
+      }
+      const rolloutU = (u - flightPath.landingTouchU) / (1 - flightPath.landingTouchU);
+      return flightPath.dTouch + (flightPath.end - flightPath.dTouch) * (1 - (1 - rolloutU) ** 2);
     }
     const g = (f - flightPath.w1) / (1 - flightPath.w1 - flightPath.w3);
     return flightPath.dD + (flightPath.dE - flightPath.dD) * (g + (flightPath.s0 - 1) * g * (1 - g));

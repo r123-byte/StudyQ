@@ -676,6 +676,11 @@
         status.dataset.state='info';status.textContent=_t('book.status.reset');
       },0);
     });
+    const studySessionForm=document.getElementById('study-session-form');
+    document.getElementById('tab-new').addEventListener('click',()=>studySessionForm.reset());
+    window.addEventListener('pageshow',event=>{
+      if(event.persisted)studySessionForm.reset();
+    });
 
     document.getElementById('study-session-form').addEventListener('submit',e=>{
       e.preventDefault();
@@ -837,7 +842,10 @@
         empty.append(el('p','',_t('book.history.empty')));
         const start=el('button','glass-button',_t('book.history.start'));
         start.type='button';
-        start.addEventListener('click',()=>showTab('new',true));
+        start.addEventListener('click',()=>{
+          document.getElementById('study-session-form').reset();
+          showTab('new',true);
+        });
         empty.append(start);
         list.append(empty);
         return;

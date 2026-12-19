@@ -48,23 +48,41 @@
       else if (panner.setPosition) panner.setPosition(0, 0, -0.5);
     }
 
+    const limiter = context.createDynamicsCompressor();
+    limiter.threshold.value = -10;
+    limiter.knee.value = 12;
+    limiter.ratio.value = 8;
+    limiter.attack.value = 0.004;
+    limiter.release.value = 0.25;
+    limiter.connect(context.destination);
+
     master.connect(tone).connect(distance);
     if (stereo && panner) {
-      distance.connect(stereo).connect(panner).connect(context.destination);
+      distance.connect(stereo).connect(panner).connect(limiter);
     } else if (stereo) {
-      distance.connect(stereo).connect(context.destination);
+      distance.connect(stereo).connect(limiter);
     } else if (panner) {
-      distance.connect(panner).connect(context.destination);
+      distance.connect(panner).connect(limiter);
     } else {
-      distance.connect(context.destination);
+      distance.connect(limiter);
     }
 
-    const buffer = context.createBuffer(1, context.sampleRate * 4, context.sampleRate);
-    const samples = buffer.getChannelData(0);
+    // Brown noise. The end of the buffer is cross-faded into its start so the loop has no seam:
+    // a hard seam is a click that repeats every few seconds.
+    const length = context.sampleRate * 6;
+    const fade = Math.floor(context.sampleRate * 1.5);
+    const raw = new Float32Array(length + fade);
     let last = 0;
-    for (let i = 0; i < samples.length; i += 1) {
+    for (let i = 0; i < raw.length; i += 1) {
       last = (last + 0.006 * (Math.random() * 2 - 1)) / 1.006;
-      samples[i] = last * 2.4;
+      raw[i] = last * 2.4;
+    }
+    const buffer = context.createBuffer(1, length, context.sampleRate);
+    const samples = buffer.getChannelData(0);
+    samples.set(raw.subarray(0, length));
+    for (let i = 0; i < fade; i += 1) {
+      const t = i / fade;
+      samples[i] = raw[i] * t + raw[length + i] * (1 - t);
     }
     const noise = context.createBufferSource();
     noise.buffer = buffer;
@@ -177,6 +195,9 @@
 
   let lastPhase = '';
   let lastDist = -1;
+  let panSmoothed = 0;      // follows the plane's screen position without jumps
+  let panApplied = null;
+  let nearApplied = null;
 
   function place() {
     if (!context) return;
@@ -213,20 +234,27 @@
     throttleSmoothed += (t - throttleSmoothed) * Math.min(1, (1 / 10) / Math.max(0.05, attack));
     const ts = throttleSmoothed;
 
-    if (stereo) stereo.pan.setTargetAtTime(pan * 0.95, now, 0.06);
-    if (panner) {
-      const x = pan * 4;
-      if (panner.positionX) {
-        panner.positionX.setTargetAtTime(x, now, 0.08);
-        if (panner.positionY) panner.positionY.setTargetAtTime(0, now, 0.1);
-        if (panner.positionZ) panner.positionZ.setTargetAtTime(-0.5 - (1 - near) * 2, now, 0.1);
-      } else if (panner.setPosition) {
-        panner.setPosition(x, 0, -0.5);
+    // One-pole smoothing in JS plus slow time constants: raw per-frame map positions jump around, and
+    // every jump makes the HRTF panner cross-fade between filters, which is heard as crackle on the sides.
+    panSmoothed += (pan - panSmoothed) * 0.18;
+    if (panApplied === null || Math.abs(panSmoothed - panApplied) > 0.004 || Math.abs(near - nearApplied) > 0.01) {
+      panApplied = panSmoothed;
+      nearApplied = near;
+      if (stereo) stereo.pan.setTargetAtTime(panSmoothed * 0.95, now, 0.2);
+      if (panner) {
+        const x = panSmoothed * 4;
+        if (panner.positionX) {
+          panner.positionX.setTargetAtTime(x, now, 0.2);
+          if (panner.positionY) panner.positionY.setTargetAtTime(0, now, 0.2);
+          if (panner.positionZ) panner.positionZ.setTargetAtTime(-0.5 - (1 - near) * 2, now, 0.3);
+        } else if (panner.setPosition) {
+          panner.setPosition(x, 0, -0.5);
+        }
       }
     }
 
-    tone.frequency.setTargetAtTime(480 + 420 * near * (1 - 0.45 * c), now, 0.35);
-    distance.gain.setTargetAtTime(0.16 * Math.pow(7, near), now, 0.2);
+    tone.frequency.setTargetAtTime(480 + 420 * near * (1 - 0.45 * c), now, 0.4);
+    distance.gain.setTargetAtTime(0.16 * Math.pow(7, near), now, 0.35);
 
     const power = 1 - 0.5 * c;
     const lag = phase === 'takeoff' ? 0.15 : 0.55;

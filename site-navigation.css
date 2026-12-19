@@ -499,8 +499,9 @@ html.has-site-sidebar .pt-card {
   }
 }
 
-/* ---- Hover polish, same as the home page sidebar ----
-   A soft light blooms from the point where the cursor enters the link (position set by airways-shell.js). */
+/* ---- Sidebar hover polish (same light as the home page, without the clipped edge) ----
+   The old hover slid the whole link 2px to the right, so its right edge was cut off by the scroll area.
+   Now the link stays put, a soft light blooms from where the cursor enters, and only the label glides. */
 .site-sidebar-link { isolation: isolate; }
 .site-sidebar-link::after {
   content: "";
@@ -512,16 +513,31 @@ html.has-site-sidebar .pt-card {
   opacity: 0;
   transform: scale(.12);
   transform-origin: var(--glow-x, 50%) var(--glow-y, 50%);
-  background: radial-gradient(circle at var(--glow-x, 50%) var(--glow-y, 50%), rgba(255,255,255,.9), rgba(190,216,255,.4) 28%, rgba(221,235,255,.14) 52%, transparent 74%);
-  transition: opacity .18s ease, transform .62s cubic-bezier(.16, 1, .3, 1);
+  background: radial-gradient(circle at var(--glow-x, 50%) var(--glow-y, 50%), rgba(255,255,255,.62), rgba(190,216,255,.3) 30%, rgba(221,235,255,.1) 54%, transparent 72%);
+  transition: opacity .2s ease, transform .6s cubic-bezier(.16, 1, .3, 1);
 }
 .site-sidebar-link:hover::after,
 .site-sidebar-link:focus-visible::after { opacity: 1; transform: scale(1.15); }
 .site-sidebar-link > * { position: relative; z-index: 1; }
-.site-sidebar-link:active { transform: translateX(1px) scale(.985); }
+.site-sidebar-link:hover,
+.site-sidebar-link:focus-visible { transform: none; }
+.site-sidebar-link:active { transform: scale(.985); }
+.site-sidebar-link > span:not(.site-sidebar-icon) { transition: transform .35s cubic-bezier(.16, 1, .3, 1); }
+.site-sidebar-link:hover > span:not(.site-sidebar-icon),
+.site-sidebar-link:focus-visible > span:not(.site-sidebar-icon) { transform: translateX(3px); }
+.site-sidebar-icon { transition: transform .35s cubic-bezier(.16, 1, .3, 1), background .2s ease; }
+.site-sidebar-link:hover .site-sidebar-icon,
+.site-sidebar-link:focus-visible .site-sidebar-icon { transform: scale(1.07); }
+html.site-nav-collapsed .site-sidebar-link:hover > span:not(.site-sidebar-icon) { transform: none; }
+/* A small gutter so nothing the link draws is ever clipped by the scrolling nav area. */
+@media (min-width: 761px) {
+  .site-sidebar-nav { padding-left: 3px; padding-right: 3px; margin-left: -3px; margin-right: -3px; }
+}
 @media (prefers-reduced-motion: reduce) {
   .site-sidebar-link::after { display: none; }
+  .site-sidebar-link > span:not(.site-sidebar-icon), .site-sidebar-icon { transition: none; }
+  .site-sidebar-link:hover > span:not(.site-sidebar-icon), .site-sidebar-link:hover .site-sidebar-icon { transform: none; }
 }
 
-/* Collapsed sidebar: the wordmark stays hidden (a later display rule on .brand-wordmark would otherwise win). */
+/* Collapsed sidebar: keep the wordmark hidden. */
 html.site-nav-collapsed .site-sidebar-brand > .brand-wordmark { display: none !important; }

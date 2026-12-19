@@ -2,31 +2,9 @@
 <html lang="nl">
 <head>
   <script src="../../js/site-navigation-state.js?v=8"></script>
-  <script>
-    // This screen always loads with the site sidebar collapsed.
-    // The class is forced before first paint and re-asserted while the nav
-    // scripts initialise; once the user toggles it themselves, it is theirs.
-    (() => {
-      const root = document.documentElement;
-      let userTouched = false, dead = false;
-      const isToggle = t => !!(t && t.closest && t.closest('.site-sidebar-toggle'));
-      addEventListener('pointerdown', e => { if (isToggle(e.target)) userTouched = true; }, true);
-      addEventListener('click', e => { if (isToggle(e.target)) userTouched = true; }, true);
-      const force = () => { if (!userTouched && !dead) root.classList.add('site-nav-collapsed'); };
-      force();
-      document.addEventListener('DOMContentLoaded', () => requestAnimationFrame(force));
-      addEventListener('load', () => setTimeout(force, 120));
-      const obs = new MutationObserver(() => {
-        if (userTouched || dead) { obs.disconnect(); return; }
-        if (!root.classList.contains('site-nav-collapsed')) force();
-      });
-      obs.observe(root, { attributes: true, attributeFilter: ['class'] });
-      setTimeout(() => { dead = true; obs.disconnect(); }, 6000);
-    })();
-  </script>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Study Session | StudyQ Airways</title>
+  <title data-i18n="session.title">Study Session | StudyQ Airways</title>
   <meta name="description" content="Focus with a timer while your StudyQ Airways flight progresses.">
   <link rel="canonical" href="https://studyq-nu.vercel.app/airways/results/">
   <link rel="icon" type="image/png" href="../../favicon.png">
@@ -53,6 +31,7 @@
   <script src="../../js/site-navigation.js?v=9" defer></script>
   <script src="../../page-intro.js?v=8" defer></script>
   <script src="../../js/language-picker.js" defer></script>
+  <script src="../airways-i18n.js" defer></script>
   <script src="../airways-data.js" defer></script>
   <script src="../flight-history.js" defer></script>
   <script type="importmap">
@@ -60,8 +39,8 @@
   </script>
   <script src="./map-loader.js?v=1" type="module"></script>
   <script src="./plane-model.js?v=6" defer></script>
-  <script src="./results.js?v=18" defer></script>
-  <script src="./engine-sound.js?v=6" defer></script>
+  <script src="./results.js?v=17" defer></script>
+  <script src="./engine-sound.js?v=4" defer></script>
   <script>
     // Feeds the HUD progress value to the timer ring.
     new MutationObserver(changes => {
@@ -104,7 +83,7 @@
         <div class="header-actions">
           <a href="../" class="back-link" id="back-to-search">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"></path></svg>
-            <span>Change session</span>
+            <span data-i18n="back.changeSession">Change session</span>
           </a>
           <div class="language-switcher language-picker" id="language-picker">
             <button class="language-trigger" id="language-trigger" type="button" aria-haspopup="menu" aria-controls="language-menu" aria-expanded="false" aria-label="Language: English">
@@ -131,8 +110,8 @@
                 <h2><span id="origin-code">—</span><span aria-hidden="true"> → </span><span id="destination-code">—</span></h2>
               </div>
               <div class="globe-actions">
-                <button class="glass-button" type="button" id="camera-toggle" aria-pressed="true"><span>Following plane</span></button>
-                <button class="glass-button globe-reset" type="button" id="globe-reset">Reset view</button>
+                <button class="glass-button" type="button" id="camera-toggle" aria-pressed="true"><span data-i18n="session.following">Following plane</span></button>
+                <button class="glass-button globe-reset" type="button" id="globe-reset" data-i18n="session.resetView">Reset view</button>
               </div>
             </header>
             <div class="globe-stage" id="route-stage" role="region" aria-label="Interactive satellite map showing your simulated route">
@@ -145,18 +124,18 @@
           </div>
 
           <div class="study-session-panel airways-panel" aria-labelledby="session-title">
-            <h2 id="session-title">Ready for take-off?</h2>
+            <h2 id="session-title" data-i18n="session.ready">Ready for take-off?</h2>
             <p class="session-route-label"><span id="origin-city"></span><span aria-hidden="true"> → </span><span id="destination-city"></span></p>
             <div class="timer-card" id="timer-card">
               <button class="timer-card-fullscreen" id="btn-fullscreen" type="button" aria-label="Fullscreen timer" title="Fullscreen timer">
                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3"></path><path d="M21 8V5a2 2 0 0 0-2-2h-3"></path><path d="M3 16v3a2 2 0 0 0 2 2h3"></path><path d="M16 21h3a2 2 0 0 0 2-2v-3"></path></svg>
               </button>
-              <div class="mode-label" id="mode-label"><svg id="mode-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v4"></path><path d="M12 18v4"></path><path d="M4.93 4.93l2.83 2.83"></path><path d="M16.24 16.24l2.83 2.83"></path><path d="M2 12h4"></path><path d="M18 12h4"></path><path d="M4.93 19.07l2.83-2.83"></path><path d="M16.24 7.76l2.83-2.83"></path></svg><span id="mode-text">Focus</span></div>
+              <div class="mode-label" id="mode-label"><svg id="mode-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v4"></path><path d="M12 18v4"></path><path d="M4.93 4.93l2.83 2.83"></path><path d="M16.24 16.24l2.83 2.83"></path><path d="M2 12h4"></path><path d="M18 12h4"></path><path d="M4.93 19.07l2.83-2.83"></path><path d="M16.24 7.76l2.83-2.83"></path></svg><span id="mode-text" data-i18n="session.focus">Focus</span></div>
               <div class="timer-display" id="session-time" role="timer" aria-live="off">60:00</div>
-              <div class="session-info"><div class="session-info-item"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg><span>Current time:</span><strong id="current-time">--:--</strong></div></div>
+              <div class="session-info"><div class="session-info-item"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg><span data-i18n="session.currentTime">Current time:</span><strong id="current-time">--:--</strong></div></div>
             </div>
             <div class="controls">
-              <button class="btn btn-primary is-success" type="button" id="btn-play"><svg id="play-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"></polygon></svg><span id="play-text">Start</span></button>
+              <button class="btn btn-primary is-success" type="button" id="btn-play"><svg id="play-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"></polygon></svg><span id="play-text" data-i18n="session.start">Start</span></button>
             </div>
             <p class="session-status" id="session-status" role="status" aria-live="polite"></p>
           </div>

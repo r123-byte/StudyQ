@@ -26,7 +26,7 @@
   </script>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Boarding Pass | StudyQ Airways</title>
+  <title data-i18n="board.title">Boarding Pass | StudyQ Airways</title>
   <meta name="description" content="Your StudyQ Airways boarding pass.">
   <link rel="canonical" href="https://studyq-nu.vercel.app/airways/boarding/">
   <link rel="icon" type="image/png" href="../../favicon.png">
@@ -34,7 +34,7 @@
   <link rel="stylesheet" href="../../animations.css">
   <link rel="stylesheet" href="../../page-intro.css?v=5">
   <link rel="stylesheet" href="../../language-switcher.css?v=2">
-  <link rel="stylesheet" href="../../site-navigation.css?v=16">
+  <link rel="stylesheet" href="../../site-navigation.css?v=15">
   <link rel="stylesheet" href="../../site-ui-consistency.css?v=11">
   <link rel="stylesheet" href="../airways.css?v=41">
   <style>
@@ -53,6 +53,7 @@
   <script src="../../js/site-navigation.js?v=9" defer></script>
   <script src="../../page-intro.js?v=8" defer></script>
   <script src="../../js/language-picker.js" defer></script>
+  <script src="../airways-i18n.js" defer></script>
   <script src="../airways-data.js" defer></script>
   <script src="./boarding.js?v=7" defer></script>
   <script>
@@ -87,7 +88,7 @@
         <div class="header-actions">
           <a href="../" class="back-link" id="back-to-search">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"></path></svg>
-            <span>Change flight</span>
+            <span data-i18n="back.changeFlight" data-i18n="board.change">Change flight</span>
           </a>
           <div class="language-switcher language-picker" id="language-picker">
             <button class="language-trigger" id="language-trigger" type="button" aria-haspopup="menu" aria-controls="language-menu" aria-expanded="false" aria-label="Language: English">
@@ -115,8 +116,8 @@
               </svg>
               <span class="pass-badge"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5Z" transform="rotate(45 12 12)"></path></svg></span>
             </div>
-            <h1>Your boarding pass</h1>
-            <p>Check your flight details, then head to the gate.</p>
+            <h1 data-i18n="board.h1">Your boarding pass</h1>
+            <p data-i18n="board.sub">Check your flight details, then head to the gate.</p>
           </header>
           <div class="pass-wrap" id="pass-wrap" hidden>
             <article class="boarding-pass">
@@ -126,7 +127,7 @@
                     <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5Z"></path></svg>
                     StudyQ Airways
                   </span>
-                  <span class="pass-tag" id="pass-tag">Focus class</span>
+                  <span class="pass-tag" id="pass-tag" data-i18n="board.tag">Focus class</span>
                 </div>
                 <div class="pass-route">
                   <div class="pass-airport"><span class="pass-code" id="pass-from-code">---</span><span class="pass-city" id="pass-from-city"></span></div>
@@ -137,14 +138,14 @@
                   <div class="pass-airport"><span class="pass-code" id="pass-to-code">---</span><span class="pass-city" id="pass-to-city"></span></div>
                 </div>
                 <dl class="pass-grid">
-                  <div><dt>Flight</dt><dd id="pass-flight">--</dd></div>
-                  <div><dt>Date</dt><dd id="pass-date">--</dd></div>
-                  <div><dt>Departs</dt><dd id="pass-departs">--</dd></div>
-                  <div><dt>Arrives</dt><dd id="pass-arrives">--</dd></div>
-                  <div><dt>Gate</dt><dd id="pass-gate">--</dd></div>
-                  <div><dt>Seat</dt><dd id="pass-seat">--</dd></div>
-                  <div><dt>Distance</dt><dd id="pass-distance">--</dd></div>
-                  <div><dt>Boarding</dt><dd id="pass-boarding">Now</dd></div>
+                  <div><dt data-i18n="board.flight">Flight</dt><dd id="pass-flight">--</dd></div>
+                  <div><dt data-i18n="board.date">Date</dt><dd id="pass-date">--</dd></div>
+                  <div><dt data-i18n="board.departs">Departs</dt><dd id="pass-departs">--</dd></div>
+                  <div><dt data-i18n="board.arrives">Arrives</dt><dd id="pass-arrives">--</dd></div>
+                  <div><dt data-i18n="board.gate">Gate</dt><dd id="pass-gate">--</dd></div>
+                  <div><dt data-i18n="board.seat">Seat</dt><dd id="pass-seat">--</dd></div>
+                  <div><dt data-i18n="board.distance">Distance</dt><dd id="pass-distance">--</dd></div>
+                  <div><dt data-i18n="board.boarding">Boarding</dt><dd id="pass-boarding" data-i18n="board.now">Now</dd></div>
                 </dl>
               </div>
               <div class="pass-stub">
@@ -153,12 +154,12 @@
                   <span id="pass-stub-flight">--</span>
                 </div>
                 <svg class="pass-barcode" id="pass-barcode" viewBox="0 0 200 64" preserveAspectRatio="none" role="img" aria-label="Boarding pass barcode"></svg>
-                <a class="search-button pass-go is-success" id="pass-go" href="../results/">Go</a>
+                <a class="search-button pass-go is-success" id="pass-go" href="../results/" data-i18n="board.go">Go</a>
               </div>
             </article>
           </div>
-          <p class="pass-error" id="pass-error" hidden>Choose a route first. Go back and pick two different airports.</p>
-          <div class="pass-actions"><a class="ghost-button" id="pass-back" href="../"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m17 2 4 4-4 4"></path><path d="M3 11v-1a4 4 0 0 1 4-4h14"></path><path d="m7 22-4-4 4-4"></path><path d="M21 13v1a4 4 0 0 1-4 4H3"></path></svg><span>Change flight</span></a></div>
+          <p class="pass-error" id="pass-error" hidden data-i18n="board.error">Choose a route first. Go back and pick two different airports.</p>
+          <div class="pass-actions"><a class="ghost-button" id="pass-back" href="../"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m17 2 4 4-4 4"></path><path d="M3 11v-1a4 4 0 0 1 4-4h14"></path><path d="m7 22-4-4 4-4"></path><path d="M21 13v1a4 4 0 0 1-4 4H3"></path></svg><span data-i18n="back.changeFlight" data-i18n="board.change">Change flight</span></a></div>
         </section>
       </main>
     </div>

@@ -267,7 +267,11 @@
     const dRotate = L1 * 0.6;    // rotation speed V_R reached: the nose starts coming up here
     const dD = cum[iD];
     const dE = cum[iE];
-    const dTouch = cum[iT] + 450;
+    // iT is at the end of the final approach. The threshold is 14 km further along
+    // the runway approach segment; touchdown is 450 m beyond that threshold.
+    const flightEnd = cum[cum.length - 1];
+    const touchdownAtThreshold = cum[iT] + 14000;
+    const dTouch = Math.min(touchdownAtThreshold + 450, flightEnd - 300);
 
     // ── Vertical profile ────────────────────────────────────────────────
     // Integrate flight-path angle over distance for a continuous climb, cruise, descent and flare.
@@ -353,7 +357,9 @@
       } else if (dist > dTod && dist < dTouch) {
         aoaDeg = lerp(2.5, 7, smoothstep((dist - dFlareStart) / FLARE_RAMP));
       } else if (dist >= dTouch) {
-        aoaDeg = 4 * (1 - smoothstep((dist - dTouch) / 300));
+        // Keep the pitch tied to the runway instead of letting the nose drift upward
+        // or the model's gear sink into the map during rollout.
+        aoaDeg = 2 * (1 - smoothstep((dist - dTouch) / 300));
       }
       altM.push(h);
       alt.push(cruiseAltM > 0 ? h / cruiseAltM : 0);
@@ -797,8 +803,9 @@
         const strobeOn = strobeCycle < 0.07 || (strobeCycle > 0.2 && strobeCycle < 0.27);
         const beaconOn = (t % 1.2) < 0.14;
         const gearDown = altM < 90; // retracted shortly after lift-off, once the climb is established
-        model.parts.gear.visible = gearDown;
-        if (model.shadowGear) model.shadowGear.visible = gearDown;
+        model.root.visible = true;
+        model.parts.gear.visible = planeState.dist >= flightPath.dTouch ? true : gearDown;
+        if (model.shadowGear) model.shadowGear.visible = planeState.dist >= flightPath.dTouch ? true : gearDown;
         model.parts.fans.forEach((fan, index) => { fan.rotation.x = t * (index ? 9 : 9.7); });
         model.parts.landing.forEach(light => { light.visible = altM < 3050; }); // on below 10,000 ft
         model.parts.strobes.forEach(light => { light.visible = strobeOn; });

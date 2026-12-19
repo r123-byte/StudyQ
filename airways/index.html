@@ -668,6 +668,8 @@
           w.dataset.value='';
           w.querySelectorAll('[role=option]').forEach(o=>o.setAttribute('aria-selected','false'));
         });
+        document.documentElement.removeAttribute('data-from');
+        document.documentElement.removeAttribute('data-to');
         
         choose(document.querySelector('[data-select="duration"]'),'60','1 hour');
         choose(document.querySelector('[data-select="breaks"]'),'5','5 min breaks');
@@ -794,11 +796,15 @@
       if(target==='flights')renderFlights();
     }
     tabButtons.forEach((btn,index)=>{
-      btn.addEventListener('click',()=>showTab(btn.dataset.tab));
+      btn.addEventListener('click',()=>{
+        if(btn.dataset.tab==='new')document.getElementById('study-session-form').reset();
+        showTab(btn.dataset.tab);
+      });
       btn.addEventListener('keydown',e=>{
         if(e.key!=='ArrowRight'&&e.key!=='ArrowLeft')return;
         e.preventDefault();
         const next=tabButtons[(index+(e.key==='ArrowRight'?1:-1)+tabButtons.length)%tabButtons.length];
+        if(next.dataset.tab==='new')document.getElementById('study-session-form').reset();
         showTab(next.dataset.tab,true);
       });
     });
@@ -837,7 +843,10 @@
         empty.append(el('p','',_t('book.history.empty')));
         const start=el('button','glass-button',_t('book.history.start'));
         start.type='button';
-        start.addEventListener('click',()=>showTab('new',true));
+        start.addEventListener('click',()=>{
+          document.getElementById('study-session-form').reset();
+          showTab('new',true);
+        });
         empty.append(start);
         list.append(empty);
         return;

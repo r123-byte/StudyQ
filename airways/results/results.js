@@ -277,7 +277,7 @@
     //  4. The climb gradient then eases off as the aircraft accelerates, and it levels out smoothly at cruise level.
     // Altitude is the integral of the gradient (in metres), so the shape of the climb is physical by construction.
     const S = Math.max(1000, dD - dLift);   // ground distance available for the climb
-    const G0 = 0.158;                       // tan(9°)
+    const G0 = 0.087;                       // about a 5° initial climb angle
     const SR = 300;                         // metres to establish the climb angle after lift-off
     const SU = S * 0.55;                    // where the climb starts to ease toward level flight
     const STEP = 25;
@@ -285,7 +285,7 @@
     let integral = 0;
     for (let x = STEP / 2; x < S; x += STEP) integral += baseGradient(x) * STEP;
     // Cruise level follows from the available distance (short routes cruise lower).
-    const gradientScale = integral > 11000 ? 11000 / integral : integral < 2500 ? Math.min(1.2, 2500 / integral) : 1; // never steeper than ~11°
+    const gradientScale = integral > 11000 ? 11000 / integral : 1;
     const gradient = x => baseGradient(x) * gradientScale;
     const climbTable = [0];
     for (let x = STEP; x <= S + STEP; x += STEP) climbTable.push(climbTable[climbTable.length - 1] + gradient(x - STEP / 2) * STEP);
@@ -601,7 +601,7 @@
           gear = model.parts.gear;
           // Visible tire smoke on touchdown / landing roll
           {
-            const count = 64;
+            const count = 192;
             const positions = new Float32Array(count * 3);
             for (let i = 0; i < count; i += 1) positions[i * 3 + 1] = -99;
             const geometry = new THREE.BufferGeometry();
@@ -626,7 +626,14 @@
             const smoke = new THREE.Points(geometry, material);
             smoke.frustumCulled = false;
             smoke.visible = false;
-            smoke.userData = { ages: new Float32Array(count), lives: new Float32Array(count), count, next: 0 };
+            smoke.userData = {
+              ages: new Float32Array(count),
+              lives: new Float32Array(count),
+              count,
+              next: 0,
+              lastTime: 0,
+              spawnRemainder: 0
+            };
             modelRoot.add(smoke);
             model.smoke = smoke;
           }
@@ -750,8 +757,13 @@
           const ages = smoke.userData.ages;
           const lives = smoke.userData.lives;
           const count = smoke.userData.count;
+          const smokeDt = Math.min(0.05, Math.max(0, t - (smoke.userData.lastTime || t - 1 / 60)));
+          smoke.userData.lastTime = t;
           if (intensity > 0.05) {
-            const spawn = intensity > 0.4 ? 5 : 3;
+            const rate = intensity > 0.4 ? 48 : 24;
+            smoke.userData.spawnRemainder += smokeDt * rate;
+            const spawn = Math.floor(smoke.userData.spawnRemainder);
+            smoke.userData.spawnRemainder -= spawn;
             for (let s = 0; s < spawn; s += 1) {
               const i = smoke.userData.next % count;
               smoke.userData.next = i + 1;
@@ -760,23 +772,26 @@
               pos[i * 3 + 1] = -3.15 + Math.random() * 0.35;
               pos[i * 3 + 2] = side * (3.5 + Math.random() * 0.7);
               ages[i] = 0;
-              lives[i] = 0.9 + Math.random() * 1.1;
+              lives[i] = 1.4 + Math.random() * 1.2;
             }
+          } else {
+            smoke.userData.spawnRemainder = 0;
           }
           let any = false;
           for (let i = 0; i < count; i += 1) {
             if (lives[i] <= 0) { pos[i * 3 + 1] = -99; continue; }
-            ages[i] += 0.018;
+            ages[i] += smokeDt;
             const u = ages[i] / lives[i];
             if (u >= 1) { lives[i] = 0; pos[i * 3 + 1] = -99; continue; }
-            pos[i * 3] -= 0.05 + Math.random() * 0.04;
-            pos[i * 3 + 1] += 0.08 + Math.random() * 0.05;
-            pos[i * 3 + 2] += (Math.random() - 0.5) * 0.03;
+            const frameScale = smokeDt * 60;
+            pos[i * 3] -= (0.08 + Math.random() * 0.05) * frameScale;
+            pos[i * 3 + 1] += (0.04 + Math.random() * 0.03) * frameScale;
+            pos[i * 3 + 2] += (Math.random() - 0.5) * 0.05 * frameScale;
             any = true;
           }
           smoke.geometry.attributes.position.needsUpdate = true;
           smoke.material.opacity = 0.85 * Math.min(1, intensity * 1.4);
-          smoke.material.size = 3.6 + intensity * 2.2;
+          smoke.material.size = 4.2 + intensity * 1.2;
           smoke.visible = any || intensity > 0.05;
         }
 
@@ -816,7 +831,7 @@
           px[i] = (m.x - position.x) / scale;
           py[i] = -(m.y - position.y) / scale;
           pz[i] = GROUND_OFFSET + heightUnits(sample.altM, sample.alt, metersPerPixel, metersPerUnit) - TRAIL_ENGINE_HEIGHT;
-          visibility[i] = smoothstep((sample.alt - 0.55) / 0.35);
+          visibility[i] = smoothstep((sample.alt - 0.08) / 0.82);
           if (visibility[i] > 0.01) anyVisible = true;
         }
         trailScene.visible = anyVisible;
@@ -1375,7 +1390,7 @@
           else usingFallback = false;
         } catch (error) { usingFallback = true; }
       }
-      if (map) desiredPitch = IMMERSIVE_PITCH;
+      desiredPitch = IMMERSIVE_PITCH;
       sync();
       wake();
       resizeSoon();
@@ -1389,7 +1404,7 @@
       const active = document.fullscreenElement || document.webkitFullscreenElement;
       if (active === layout) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
       usingFallback = false;
-      if (map) desiredPitch = MAP_PITCH;
+      desiredPitch = MAP_PITCH;
       resizeSoon();
     }
     toggleImmersive = () => (layout.classList.contains('is-immersive') ? exit() : enter());

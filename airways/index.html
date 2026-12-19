@@ -2,6 +2,28 @@
 <html lang="nl">
 <head>
   <script src="../js/site-navigation-state.js?v=8"></script>
+  <script>
+    // This screen always loads with the site sidebar collapsed.
+    // The class is forced before first paint and re-asserted while the nav
+    // scripts initialise; once the user toggles it themselves, it is theirs.
+    (() => {
+      const root = document.documentElement;
+      let userTouched = false, dead = false;
+      const isToggle = t => !!(t && t.closest && t.closest('.site-sidebar-toggle'));
+      addEventListener('pointerdown', e => { if (isToggle(e.target)) userTouched = true; }, true);
+      addEventListener('click', e => { if (isToggle(e.target)) userTouched = true; }, true);
+      const force = () => { if (!userTouched && !dead) root.classList.add('site-nav-collapsed'); };
+      force();
+      document.addEventListener('DOMContentLoaded', () => requestAnimationFrame(force));
+      addEventListener('load', () => setTimeout(force, 120));
+      const obs = new MutationObserver(() => {
+        if (userTouched || dead) { obs.disconnect(); return; }
+        if (!root.classList.contains('site-nav-collapsed')) force();
+      });
+      obs.observe(root, { attributes: true, attributeFilter: ['class'] });
+      setTimeout(() => { dead = true; obs.disconnect(); }, 6000);
+    })();
+  </script>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>StudyQ Airways | Book a study flight</title>
@@ -14,7 +36,7 @@
   <link rel="stylesheet" href="../animations.css">
   <link rel="stylesheet" href="../page-intro.css?v=5">
   <link rel="stylesheet" href="../language-switcher.css?v=2">
-  <link rel="stylesheet" href="../site-navigation.css?v=16">
+  <link rel="stylesheet" href="../site-navigation.css?v=15">
   <link rel="stylesheet" href="../site-ui-consistency.css?v=11">
   <link rel="stylesheet" href="./airways.css?v=41">
   <style>

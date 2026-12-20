@@ -17,6 +17,12 @@
   const backLink = $('back-to-search');
   if (backLink) backLink.href = `../?${backParams}`;
 
+  // Keep country flags in sync with the current route (clear leftovers from a previous flight).
+  if (origin) document.documentElement.dataset.from = origin.code;
+  else document.documentElement.removeAttribute('data-from');
+  if (destination) document.documentElement.dataset.to = destination.code;
+  else document.documentElement.removeAttribute('data-to');
+
   if (!origin || !destination || origin.code === destination.code || !duration) {
     $('pass-error').hidden = false;
     return;

@@ -380,6 +380,16 @@
       if(widget.matches('[data-select="origin"],[data-select="destination"]')){
         widget.querySelector('.selected-city').textContent=label;
         widget.querySelector('.selected-code').textContent=code;
+        // Keep document-level flag attributes aligned with the current selection so a
+        // previous flight's flags never linger when the user books a new route.
+        if(key==='origin'){
+          if(value) document.documentElement.dataset.from=value;
+          else document.documentElement.removeAttribute('data-from');
+        }
+        if(key==='destination'){
+          if(value) document.documentElement.dataset.to=value;
+          else document.documentElement.removeAttribute('data-to');
+        }
       }
       widget.querySelectorAll('[role=option]').forEach(o=>o.setAttribute('aria-selected',String(o.dataset.value===value)));
       widget.querySelector('.glass-trigger').setAttribute(

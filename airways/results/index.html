@@ -39,7 +39,7 @@
   </script>
   <script src="./map-loader.js?v=1" type="module"></script>
   <script src="./plane-model.js?v=6" defer></script>
-  <script src="./results.js?v=18" defer></script>
+  <script src="./results.js?v=19" defer></script>
   <script src="./engine-sound.js?v=4" defer></script>
   <script>
     // Feeds the HUD progress value to the timer ring.
@@ -52,11 +52,14 @@
     }).observe(document.documentElement, { subtree: true, attributes: true, attributeFilter: ['style'] });
   </script>
   <script>
-    // Tells the stylesheet which country flags to show.
+    // Tells the stylesheet which country flags to show for THIS route only.
     (() => {
       const query = new URLSearchParams(location.search);
-      if (query.get('origin')) document.documentElement.dataset.from = query.get('origin');
-      if (query.get('destination')) document.documentElement.dataset.to = query.get('destination');
+      const origin = query.get('origin');
+      const destination = query.get('destination');
+      const root = document.documentElement;
+      if (origin) root.dataset.from = origin; else root.removeAttribute('data-from');
+      if (destination) root.dataset.to = destination; else root.removeAttribute('data-to');
     })();
   </script>
   <script src="../airways-shell.js?v=1" defer></script>

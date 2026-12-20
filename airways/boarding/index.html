@@ -57,11 +57,14 @@
   <script src="../airways-data.js" defer></script>
   <script src="./boarding.js?v=7" defer></script>
   <script>
-    // Tells the stylesheet which country flags to show.
+    // Tells the stylesheet which country flags to show for THIS route only.
     (() => {
       const query = new URLSearchParams(location.search);
-      if (query.get('origin')) document.documentElement.dataset.from = query.get('origin');
-      if (query.get('destination')) document.documentElement.dataset.to = query.get('destination');
+      const origin = query.get('origin');
+      const destination = query.get('destination');
+      const root = document.documentElement;
+      if (origin) root.dataset.from = origin; else root.removeAttribute('data-from');
+      if (destination) root.dataset.to = destination; else root.removeAttribute('data-to');
     })();
   </script>
   <script src="../airways-shell.js?v=1" defer></script>

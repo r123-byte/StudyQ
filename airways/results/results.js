@@ -23,7 +23,7 @@
   const standardDuration = data.options.duration.find(([value]) => value === durationValue);
   const customMinutes = !standardDuration && /^\d+$/.test(durationValue || '') ? Number(durationValue) : null;
   const duration = standardDuration || (customMinutes !== null ? [durationValue, `Custom · ${data.formatMinutes(customMinutes)}`] : null);
-  const breakValue = ['off','5','10','15'].includes(query.get('breaks')) ? query.get('breaks') : '5';
+  const breakValue = data.normalizeBreaks(query.get('breaks'));
   const backLink = document.getElementById('back-to-search');
   const clock = document.getElementById('session-time');
   const status = document.getElementById('session-status');
@@ -78,41 +78,71 @@
   let toggleImmersive = () => {}; // opens / closes the immersive fullscreen flight (set by setupImmersive)
 
 
+  // ── Flight stage: the heading above the timer follows the flight ─────
   const sessionTitle = document.getElementById('session-title');
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   let stageKey = '';
   let currentStage = null;
+  let onStage = () => {};     // immersive HUD hook (set by setupImmersive)
+
   const _t = (k, v) => window.StudyQAirwaysI18n ? window.StudyQAirwaysI18n.t(k, v) : k;
   function computeStage() {
-    const city = destination?.city || '';
-    if (currentFraction >= 1) return { key: 'arrived', title: _t('session.arrived', { city }) };
-    if (mode !== 'focus') return { key: 'break', title: mode === 'longBreak' ? _t('session.longBreak') : _t('session.shortBreak') };
-    if (currentFraction <= 0 && !interval) return { key: 'ready', title: _t('session.ready') };
+    const city = destination.city;
+    if (currentFraction >= 1) return { key: 'arrived', title: _t('session.arrived', { city }), short: _t('session.landing'), kicker: _t('session.arrived', { city }), callout: _t('session.arrived', { city }) };
+    if (mode !== 'focus') {
+      const long = mode === 'longBreak';
+      return { key: 'break', title: long ? _t('session.longBreak') : _t('session.shortBreak'), short: long ? _t('session.longBreak') : _t('session.shortBreak'), kicker: _t('session.shortBreak'), callout: _t('session.shortBreak') };
+    }
+    if (currentFraction <= 0 && !interval) return { key: 'ready', title: _t('session.ready'), short: _t('session.focus') };
     const d = flightPath ? distanceAt(currentFraction) : null;
     if (d === null) {
       const f = currentFraction;
-      if (f < 0.05) return { key: 'takeoff', title: _t('session.takingOff') };
-      if (f < 0.15) return { key: 'climb', title: _t('session.climbing') };
-      if (f < 0.85) return { key: 'cruise', title: _t('session.cruising') };
-      if (f < 0.97) return { key: 'descent', title: _t('session.descent') };
-      return { key: 'landing', title: _t('session.landing') };
+      const key = f < 0.05 ? 'takeoff' : f < 0.15 ? 'climb' : f < 0.85 ? 'cruise' : f < 0.97 ? 'descent' : 'landing';
+      const map = {
+        takeoff: { key, title: _t('session.takingOff'), short: _t('session.takingOff') },
+        climb: { key, title: _t('session.climbing'), short: _t('session.climbing') },
+        cruise: { key, title: _t('session.cruising'), short: _t('session.cruising') },
+        descent: { key, title: _t('session.descent'), short: _t('session.descent') },
+        landing: { key, title: _t('session.landing'), short: _t('session.landing') }
+      };
+      return map[key];
     }
-    if (d < flightPath.dLift) return { key: 'takeoff', title: _t('session.takingOff') };
-    if (d < flightPath.dD) return { key: 'climb', title: _t('session.climbing') };
-    if (d < flightPath.dE) return { key: 'cruise', title: _t('session.cruising') };
-    if (d < flightPath.dTouch) return { key: 'descent', title: _t('session.descent') };
-    return { key: 'landing', title: _t('session.landing') };
+    if (d < flightPath.dLift) return { key: 'takeoff', title: _t('session.takingOff'), short: _t('session.takingOff'), kicker: _t('session.takingOff'), callout: _t('session.takingOff') };
+    if (d < flightPath.dD) return { key: 'climb', title: _t('session.climbing'), short: _t('session.climbing'), kicker: _t('session.climbing'), callout: _t('session.climbing') };
+    if (d < flightPath.dE) return { key: 'cruise', title: _t('session.cruising'), short: _t('session.cruising'), kicker: _t('session.cruising'), callout: _t('session.cruising') };
+    if (d < flightPath.dTouch) return { key: 'descent', title: _t('session.descent'), short: _t('session.descent'), kicker: _t('session.descent'), callout: _t('session.descent') };
+    return { key: 'landing', title: _t('session.landing'), short: _t('session.landing'), kicker: _t('session.landing'), callout: _t('session.landing') };
   }
+
+  // Cross-fades the heading text with a soft blur and a small vertical slide.
+  function swapText(el, text, animate) {
+    el.getAnimations().forEach(a => a.cancel());
+    if (!animate || reduceMotion.matches || !el.animate) { el.textContent = text; return; }
+    const leave = el.animate(
+      [{ opacity: 1, transform: 'translateY(0)', filter: 'blur(0)' }, { opacity: 0, transform: 'translateY(-10px)', filter: 'blur(6px)' }],
+      { duration: 240, easing: 'cubic-bezier(.4,0,1,1)', fill: 'forwards' }
+    );
+    leave.onfinish = () => {
+      el.textContent = text;
+      el.animate(
+        [{ opacity: 0, transform: 'translateY(12px)', filter: 'blur(8px)' }, { opacity: 1, transform: 'translateY(0)', filter: 'blur(0)' }],
+        { duration: 620, easing: 'cubic-bezier(.16,1,.3,1)' }
+      );
+      leave.cancel();
+    };
+  }
+
+  window.addEventListener('studyq-language', () => { stageKey = ''; updateStage(); });
   function updateStage() {
-    if (!sessionTitle || !origin || !destination) return;
     const next = computeStage();
     if (!next || next.key === stageKey) return;
+    const first = !stageKey;
     stageKey = next.key;
     currentStage = next;
     document.body.dataset.stage = next.key;
-    sessionTitle.textContent = next.title;
+    swapText(sessionTitle, next.title, !first);
+    onStage(next, first);
   }
-  window.addEventListener('studyq-language', () => { stageKey = ''; updateStage(); });
 
   function formatTime(seconds) {
     const hours = Math.floor(seconds / 3600);
@@ -277,19 +307,19 @@
     //  4. The climb gradient then eases off as the aircraft accelerates, and it levels out smoothly at cruise level.
     // Altitude is the integral of the gradient (in metres), so the shape of the climb is physical by construction.
     const S = Math.max(1000, dD - dLift);   // ground distance available for the climb
-    const G0 = 0.087;                       // about a 5° initial climb angle
-    const SR = 300;                         // metres to establish the climb angle after lift-off
-    const SU = S * 0.55;                    // where the climb starts to ease toward level flight
+    const G0 = 0.105;                       // ~6° initial climb — looks natural at map scale
+    const SR = 450;                         // metres to establish the climb angle after lift-off
+    const SU = S * 0.5;                     // where the climb starts to ease toward level flight
     const STEP = 25;
     const baseGradient = x => G0 * smoothstep(x / SR) * (1 - smoothstep((x - SU) / Math.max(1, S - SU)));
     let integral = 0;
     for (let x = STEP / 2; x < S; x += STEP) integral += baseGradient(x) * STEP;
-    // Cruise level follows from the available distance (short routes cruise lower).
-    const gradientScale = integral > 11000 ? 11000 / integral : 1;
+    // Cruise level follows from the available distance (short routes cruise lower, long ones top out near FL360).
+    const gradientScale = integral > 11000 ? 11000 / integral : integral < 1800 ? Math.min(1.15, 1800 / Math.max(1, integral)) : 1;
     const gradient = x => baseGradient(x) * gradientScale;
     const climbTable = [0];
     for (let x = STEP; x <= S + STEP; x += STEP) climbTable.push(climbTable[climbTable.length - 1] + gradient(x - STEP / 2) * STEP);
-    const cruiseAltM = climbTable[Math.min(climbTable.length - 1, Math.round(S / STEP))];
+    const cruiseAltM = Math.max(800, climbTable[Math.min(climbTable.length - 1, Math.round(S / STEP))] || 800);
     const climbAlt = x => {
       const i = clamp(x / STEP, 0, climbTable.length - 1);
       const lo = Math.floor(i);
@@ -303,24 +333,28 @@
       let h = 0;
       let p = 0;
       if (dist < dLift) {
-        p = dist > dRotate ? 10 * smoothstep((dist - dRotate) / (dLift - dRotate)) : 0;
+        p = dist > dRotate ? 9 * smoothstep((dist - dRotate) / (dLift - dRotate)) : 0;
       } else if (dist < dD) {
         const x = dist - dLift;
         h = Math.min(cruiseAltM, climbAlt(x));
         const gammaDeg = Math.atan(gradient(x)) * 180 / Math.PI;
-        const aoaDeg = lerp(5.5, 0, smoothstep(x / S));
-        p = lerp(10, gammaDeg + aoaDeg, smoothstep(x / 600)); // continuous with the 10° at lift-off
+        const aoaDeg = lerp(4.5, 0, smoothstep(x / S));
+        p = lerp(9, gammaDeg + aoaDeg, smoothstep(x / 700)); // continuous with rotation pitch at lift-off
       } else if (dist <= dE) {
         h = cruiseAltM;
+        p = 0;
       } else if (dist < dTouch) {
-        const t = (dist - dE) / (dTouch - dE);
-        h = cruiseAltM * Math.pow(1 - t, 1.25);
-        p = t < 0.88 ? -2.5 * Math.sin(Math.PI * Math.min(1, t / 0.88)) : lerp(0, 4, smoothstep((t - 0.88) / 0.12));
+        const t = (dist - dE) / Math.max(1, dTouch - dE);
+        h = cruiseAltM * Math.pow(1 - t, 1.35);
+        // Gentle descent nose-down, then a soft flare into a positive pitch for touchdown
+        p = t < 0.82 ? -2.2 * Math.sin(Math.PI * Math.min(1, t / 0.82)) : lerp(0, 3.5, smoothstep((t - 0.82) / 0.18));
       } else {
-        p = 4 * (1 - smoothstep((dist - dTouch) / 300));
+        const rollout = Math.max(1, cum[cum.length - 1] - dTouch);
+        p = 3.5 * (1 - smoothstep((dist - dTouch) / Math.min(400, rollout)));
+        h = 0;
       }
-      altM.push(h);
-      alt.push(h / cruiseAltM);
+      altM.push(Math.max(0, h));
+      alt.push(cruiseAltM > 0 ? Math.max(0, h) / cruiseAltM : 0);
       pitch.push(p);
     });
 
@@ -437,7 +471,7 @@
     const routeElapsed = Math.min(focusSeconds, focusElapsed + (mode === 'focus' ? totalSeconds - remainingSeconds : 0));
     updateMap(routeElapsed / focusSeconds);
     persistFlight(routeElapsed);
-    updateStage();
+    if (origin && destination) updateStage();
     const now = new Date();
     currentTime.textContent = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
     const running = Boolean(interval);
@@ -601,7 +635,7 @@
           gear = model.parts.gear;
           // Visible tire smoke on touchdown / landing roll
           {
-            const count = 192;
+            const count = 64;
             const positions = new Float32Array(count * 3);
             for (let i = 0; i < count; i += 1) positions[i * 3 + 1] = -99;
             const geometry = new THREE.BufferGeometry();
@@ -626,14 +660,7 @@
             const smoke = new THREE.Points(geometry, material);
             smoke.frustumCulled = false;
             smoke.visible = false;
-            smoke.userData = {
-              ages: new Float32Array(count),
-              lives: new Float32Array(count),
-              count,
-              next: 0,
-              lastTime: 0,
-              spawnRemainder: 0
-            };
+            smoke.userData = { ages: new Float32Array(count), lives: new Float32Array(count), count, next: 0 };
             modelRoot.add(smoke);
             model.smoke = smoke;
           }
@@ -757,13 +784,8 @@
           const ages = smoke.userData.ages;
           const lives = smoke.userData.lives;
           const count = smoke.userData.count;
-          const smokeDt = Math.min(0.05, Math.max(0, t - (smoke.userData.lastTime || t - 1 / 60)));
-          smoke.userData.lastTime = t;
           if (intensity > 0.05) {
-            const rate = intensity > 0.4 ? 48 : 24;
-            smoke.userData.spawnRemainder += smokeDt * rate;
-            const spawn = Math.floor(smoke.userData.spawnRemainder);
-            smoke.userData.spawnRemainder -= spawn;
+            const spawn = intensity > 0.4 ? 5 : 3;
             for (let s = 0; s < spawn; s += 1) {
               const i = smoke.userData.next % count;
               smoke.userData.next = i + 1;
@@ -772,26 +794,23 @@
               pos[i * 3 + 1] = -3.15 + Math.random() * 0.35;
               pos[i * 3 + 2] = side * (3.5 + Math.random() * 0.7);
               ages[i] = 0;
-              lives[i] = 1.4 + Math.random() * 1.2;
+              lives[i] = 0.9 + Math.random() * 1.1;
             }
-          } else {
-            smoke.userData.spawnRemainder = 0;
           }
           let any = false;
           for (let i = 0; i < count; i += 1) {
             if (lives[i] <= 0) { pos[i * 3 + 1] = -99; continue; }
-            ages[i] += smokeDt;
+            ages[i] += 0.018;
             const u = ages[i] / lives[i];
             if (u >= 1) { lives[i] = 0; pos[i * 3 + 1] = -99; continue; }
-            const frameScale = smokeDt * 60;
-            pos[i * 3] -= (0.08 + Math.random() * 0.05) * frameScale;
-            pos[i * 3 + 1] += (0.04 + Math.random() * 0.03) * frameScale;
-            pos[i * 3 + 2] += (Math.random() - 0.5) * 0.05 * frameScale;
+            pos[i * 3] -= 0.05 + Math.random() * 0.04;
+            pos[i * 3 + 1] += 0.08 + Math.random() * 0.05;
+            pos[i * 3 + 2] += (Math.random() - 0.5) * 0.03;
             any = true;
           }
           smoke.geometry.attributes.position.needsUpdate = true;
           smoke.material.opacity = 0.85 * Math.min(1, intensity * 1.4);
-          smoke.material.size = 4.2 + intensity * 1.2;
+          smoke.material.size = 3.6 + intensity * 2.2;
           smoke.visible = any || intensity > 0.05;
         }
 
@@ -831,7 +850,7 @@
           px[i] = (m.x - position.x) / scale;
           py[i] = -(m.y - position.y) / scale;
           pz[i] = GROUND_OFFSET + heightUnits(sample.altM, sample.alt, metersPerPixel, metersPerUnit) - TRAIL_ENGINE_HEIGHT;
-          visibility[i] = smoothstep((sample.alt - 0.08) / 0.82);
+          visibility[i] = smoothstep((sample.alt - 0.55) / 0.35);
           if (visibility[i] > 0.01) anyVisible = true;
         }
         trailScene.visible = anyVisible;
@@ -907,10 +926,11 @@
   // the frame, and never lower than the schematic cruise height (so cruise looks as before).
   function heightUnits(altM, alt01, metersPerPixel, unitMeters) {
     const pxPerUnit = unitMeters / metersPerPixel;
-    const realPx = altM / metersPerPixel;
-    const KNEE = 220;
-    const CAP = 360;
-    const px = realPx <= KNEE ? realPx : KNEE + (CAP - KNEE) * (1 - Math.exp(-(realPx - KNEE) / (CAP - KNEE)));
+    const realPx = Math.max(0, altM) / metersPerPixel;
+    // Soft knee so take-off climb reads clearly without lifting the plane out of frame at runway zoom.
+    const KNEE = 180;
+    const CAP = 300;
+    const px = realPx <= KNEE ? realPx : KNEE + (CAP - KNEE) * (1 - Math.exp(-(realPx - KNEE) / Math.max(1, CAP - KNEE)));
     return Math.max(px / pxPerUnit, alt01 * CRUISE_HEIGHT);
   }
 
@@ -922,15 +942,18 @@
 
   // Zoom for the current stage of the flight: close on the runway, wider in the climb, widest at cruise.
   function scheduledZoom(state) {
-    const { dLift, dD, dE, dTouch } = flightPath;
-    const climbEnd = dD + 15000;
-    const descentStart = dE - 15000;
+    const { dLift, dD, dE, dTouch, end } = flightPath;
+    const cruiseSpan = Math.max(1, dE - dD);
+    // Stretch zoom transitions with the route so short hops don't slam the camera and long-hauls ease out of the runway.
+    const climbEnd = dD + Math.min(45000, Math.max(10000, cruiseSpan * 0.1));
+    const descentStart = dE - Math.min(45000, Math.max(10000, cruiseSpan * 0.1));
     const d = state.dist;
     if (d <= dLift) return RUNWAY_ZOOM;
-    if (d < climbEnd) return lerp(RUNWAY_ZOOM, cruiseZoom, smoothstep((d - dLift) / (climbEnd - dLift)));
+    if (d < climbEnd) return lerp(RUNWAY_ZOOM, cruiseZoom, smoothstep((d - dLift) / Math.max(1, climbEnd - dLift)));
     if (d <= descentStart) return cruiseZoom;
-    if (d < dTouch) return lerp(cruiseZoom, RUNWAY_ZOOM, smoothstep((d - descentStart) / (dTouch - descentStart)));
-    return RUNWAY_ZOOM;
+    if (d < dTouch) return lerp(cruiseZoom, RUNWAY_ZOOM, smoothstep((d - descentStart) / Math.max(1, dTouch - descentStart)));
+    // Roll-out: stay close on the runway
+    return lerp(RUNWAY_ZOOM, RUNWAY_ZOOM - 0.4, smoothstep((d - dTouch) / Math.max(1, end - dTouch)));
   }
 
   // The camera is only ever driven while it is following a plane in flight. Calling map.jumpTo() cancels every
@@ -941,7 +964,7 @@
   // Keeps the plane in the middle of the map. While the user is dragging or zooming we leave the camera alone.
   function followCamera(fraction, state, dt) {
     lockTime += dt;
-    if (!fitCam) return;
+    if (!fitCam || !state) return;
     if (userGesture || pointerHeld || performance.now() < inputUntil) { desiredPitch = null; return; }
     if (cameraIsFree(fraction)) return;
     const current = map.getCenter();
@@ -949,11 +972,12 @@
     // Aim a little ahead to cancel that. The shift is computed from the TARGET zoom, not the
     // camera's current zoom, so the correction never chases the camera (that feedback loop is
     // what made the follow jitter before).
-    const zoom = scheduledZoom(state) + userZoomOffset;
+    const zoom = clamp(scheduledZoom(state) + userZoomOffset, 1, 18);
     const metersPerPixel = 78271.51696402048 * Math.cos(rad(state.lat)) / Math.pow(2, zoom);
     const unitMeters = Math.max(PLANE_REAL_SPAN_M, PLANE_PIXEL_SPAN * planeZoomBoost(zoom, state) * metersPerPixel) / PLANE_MODEL_SPAN;
     const height = (GROUND_OFFSET + heightUnits(state.altM, state.alt, metersPerPixel, unitMeters)) * unitMeters;
-    const shift = height * Math.tan(rad(Math.min(map.getPitch(), 70)));
+    // Cap the pitch used for the parallax shift so steep immersive tilt doesn't over-correct and fight the plane.
+    const shift = height * Math.tan(rad(Math.min(map.getPitch(), 52))) * 0.82;
     const bearing = rad(map.getBearing());
     const lat = state.lat + deg(shift * Math.cos(bearing) / EARTH_M);
     let lng = state.lng + deg(shift * Math.sin(bearing) / (EARTH_M * Math.cos(rad(state.lat))));
@@ -963,7 +987,7 @@
     if (desiredPitch !== null) {
       const pitch = map.getPitch();
       if (Math.abs(pitch - desiredPitch) < 0.05) { options.pitch = desiredPitch; desiredPitch = null; }
-      else options.pitch = lerp(pitch, desiredPitch, 1 - Math.exp(-dt / 0.45));
+      else options.pitch = lerp(pitch, desiredPitch, 1 - Math.exp(-dt / 0.5));
     }
     // Rigid once locked: the camera simply sits on the smoothly moving target every frame.
     if (lockTime >= FOLLOW_EASE) {
@@ -1115,6 +1139,7 @@
       if (!maplibregl || !mapLibs.THREE) throw new Error('Map dependencies unavailable');
 
       flightPath = buildFlightPath();
+      updateStage();
       const container = document.getElementById('route-map');
       const start = flightPath.pts[0];
       const lineFeature = coords => ({ type: 'Feature', geometry: { type: 'LineString', coordinates: coords }, properties: {} });
@@ -1268,6 +1293,11 @@
   document.getElementById('origin-code').textContent = origin?.code || '—';
   document.getElementById('destination-city').textContent = destination?.city || '';
   document.getElementById('destination-code').textContent = destination?.code || '—';
+  // Country flags must match this flight, never a previous one still on documentElement.
+  if (origin?.code) document.documentElement.dataset.from = origin.code;
+  else document.documentElement.removeAttribute('data-from');
+  if (destination?.code) document.documentElement.dataset.to = destination.code;
+  else document.documentElement.removeAttribute('data-to');
 
   if (!origin || !destination || origin.code === destination.code || !duration) {
     document.getElementById('session-title').textContent = 'Choose a route first';
@@ -1342,6 +1372,7 @@
         <div class="hud-time" data-hud="time" aria-hidden="true">--:--</div>
         <button class="hud-play hud-fade search-button" type="button" data-hud="play"><svg viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true" data-hud="play-icon"></svg><span data-hud="play-text">Start</span></button>
       </div>
+      <div class="hud-callout" data-hud="callout" role="status" aria-live="polite"><span class="hud-callout-kicker" data-hud="callout-kicker"></span><strong class="hud-callout-title" data-hud="callout-title"></strong><span class="hud-callout-line" aria-hidden="true"></span></div>
       <div class="hud-progress" aria-hidden="true"><span class="hud-progress-fill" data-hud="fill"></span></div>`;
     layout.append(hud);
     const q = name => hud.querySelector(`[data-hud="${name}"]`);
@@ -1350,7 +1381,7 @@
     let lastPlay = '';
     const sync = () => {
       q('time').textContent = clock.textContent;
-      q('mode').textContent = modeText.textContent;
+      q('mode').textContent = mode === 'focus' && currentStage ? currentStage.short : modeText.textContent;
       q('play-text').textContent = playText.textContent;
       q('play-icon').innerHTML = playIcon.innerHTML;
       q('follow').textContent = cameraToggle.querySelector('span').textContent;
@@ -1361,6 +1392,21 @@
     [clock, modeText, playText, playIcon].forEach(el => observer.observe(el, { childList: true, characterData: true, subtree: true }));
     observer.observe(cameraToggle, { attributes: true, childList: true, characterData: true, subtree: true });
     onProgress = pct => { q('pct').textContent = `${pct}% along route`; q('fill').style.width = `${pct}%`; };
+
+    // Cinematic call-out when the flight enters a new stage (fullscreen only).
+    let calloutTimer;
+    const callout = q('callout');
+    onStage = (stage, first) => {
+      sync();
+      if (first || !stage.callout || !layout.classList.contains('is-immersive')) return;
+      q('callout-kicker').textContent = stage.kicker || '';
+      q('callout-title').textContent = stage.callout;
+      callout.classList.remove('is-on');
+      void callout.offsetWidth; // restart the animation
+      callout.classList.add('is-on');
+      window.clearTimeout(calloutTimer);
+      calloutTimer = window.setTimeout(() => callout.classList.remove('is-on'), 4200);
+    };
 
     // Auto-hide: while a flight is running the HUD fades to just the clock after a few quiet seconds.
     let idleTimer;
@@ -1390,7 +1436,7 @@
           else usingFallback = false;
         } catch (error) { usingFallback = true; }
       }
-      desiredPitch = IMMERSIVE_PITCH;
+      if (map) desiredPitch = IMMERSIVE_PITCH;
       sync();
       wake();
       resizeSoon();
@@ -1404,7 +1450,7 @@
       const active = document.fullscreenElement || document.webkitFullscreenElement;
       if (active === layout) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
       usingFallback = false;
-      desiredPitch = MAP_PITCH;
+      if (map) desiredPitch = MAP_PITCH;
       resizeSoon();
     }
     toggleImmersive = () => (layout.classList.contains('is-immersive') ? exit() : enter());
@@ -1453,4 +1499,3 @@
   fullscreenButton.setAttribute('aria-label', 'Fullscreen flight');
   fullscreenButton.addEventListener('click', () => toggleImmersive());
 })();
-

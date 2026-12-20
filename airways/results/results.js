@@ -9,7 +9,7 @@
   const PLANE_REAL_SPAN_M = 45;    // wingspan in metres when zoomed in on a runway
   const PLANE_MODEL_SPAN = 3.3;    // wingspan of the 3D model, in model units
   const GROUND_OFFSET = 0.62;      // model units from the plane's centre to the bottom of its wheels
-  const CRUISE_HEIGHT = 2.6;       // schematic cruise height above the shadow (model units) — modest, not stratospheric
+  const CRUISE_HEIGHT = 3.4;       // how high above its shadow the plane flies, in model units
   const RUNWAY_ZOOM = 16;          // map zoom while taking off and landing
   const IMMERSIVE_PITCH = 55;      // map tilt in fullscreen mode
   const TRAIL_PX = 220;            // length of the condensation trail on screen
@@ -260,7 +260,7 @@
     const Fll = fromLocal(d, F);
 
     const total = haversineM(C, Fll);
-    const turn = Math.min(80000, total * 0.2);
+    const turn = Math.min(12000, total * 0.2);
     const fD = turn / total;
     const fE = 1 - turn / total;
     const eps = 2000 / total;
@@ -299,26 +299,25 @@
     const dTouch = cum[iT] + 450;
 
     // ── Take-off physics ──────────────────────────────────────────────
-    //  1. Ground roll, then rotation at V_R: pitch rises smoothly to ~8° while the wheels stay on the runway.
-    //  2. Lift-off: the flight-path angle starts at 0 and builds gradually to at most ~5° over the climb distance.
-    //  3. Pitch attitude follows the flight-path angle plus angle of attack, so the nose stays only modestly above the path.
-    //  4. The climb gradient then eases off as the aircraft accelerates, and it levels out smoothly at cruise level.
-    // Altitude is the integral of the gradient (in metres), so the shape of the climb is physical by construction.
+    //  1. Ground roll, then rotation at V_R: pitch rises smoothly to ~10° while the wheels stay on the runway.
+    //  2. Lift-off: the flight-path angle starts at 0 and builds to ~9° over the next few hundred metres.
+    //  3. Pitch attitude follows the flight-path angle plus angle of attack (~5.5° at climb speed).
+    //  4. The climb gradient eases off as the aircraft accelerates, then levels out smoothly at cruise.
+    // Altitude is the integral of the gradient, so the path and aircraft attitude stay aligned.
     const S = Math.max(1000, dD - dLift);   // ground distance available for the climb
-    const G0 = 0.09;                        // about a 5° maximum climb angle
-    const SR = 500;                         // metres to establish the climb angle after lift-off
-    const SU = S * 0.38;                    // start easing toward level early so the top of climb is a smooth curve, not a cliff
+    const G0 = 0.158;                       // tan(9°)
+    const SR = 300;                         // metres to establish the climb angle after lift-off
+    const SU = S * 0.55;                    // where the climb starts to ease toward level flight
     const STEP = 25;
     const baseGradient = x => G0 * smoothstep(x / SR) * (1 - smoothstep((x - SU) / Math.max(1, S - SU)));
     let integral = 0;
     for (let x = STEP / 2; x < S; x += STEP) integral += baseGradient(x) * STEP;
-    // Keep cruise at a modest schematic height — no need for FL360; long routes still look airborne without floating too high.
-    const TARGET_CRUISE = 3200;
-    const gradientScale = integral > TARGET_CRUISE ? TARGET_CRUISE / integral : integral < 1400 ? Math.min(1.12, 1400 / Math.max(1, integral)) : 1;
+    // Cruise level follows from the available distance, so short routes naturally cruise lower.
+    const gradientScale = integral > 11000 ? 11000 / integral : integral < 2500 ? Math.min(1.2, 2500 / integral) : 1;
     const gradient = x => baseGradient(x) * gradientScale;
     const climbTable = [0];
     for (let x = STEP; x <= S + STEP; x += STEP) climbTable.push(climbTable[climbTable.length - 1] + gradient(x - STEP / 2) * STEP);
-    const cruiseAltM = Math.min(TARGET_CRUISE, climbTable[Math.min(climbTable.length - 1, Math.round(S / STEP))]);
+    const cruiseAltM = climbTable[Math.min(climbTable.length - 1, Math.round(S / STEP))];
     const climbAlt = x => {
       const i = clamp(x / STEP, 0, climbTable.length - 1);
       const lo = Math.floor(i);
@@ -331,32 +330,25 @@
       let h = 0;
       let p = 0;
       if (dist < dLift) {
-        p = dist > dRotate ? 8 * smoothstep((dist - dRotate) / (dLift - dRotate)) : 0;
+        p = dist > dRotate ? 10 * smoothstep((dist - dRotate) / (dLift - dRotate)) : 0;
       } else if (dist < dD) {
         const x = dist - dLift;
-        // Use the integrated climb gradient directly so the altitude path matches the aircraft's pitch.
         h = Math.min(cruiseAltM, climbAlt(x));
         const gammaDeg = Math.atan(gradient(x)) * 180 / Math.PI;
-        const aoaDeg = lerp(4, 0, smoothstep(x / S));
-        p = lerp(8, gammaDeg + aoaDeg, smoothstep(x / 800));
-        // Nose levels as we near cruise
-        p *= (1 - 0.85 * smoothstep((x - S * 0.55) / Math.max(1, S * 0.45)));
+        const aoaDeg = lerp(5.5, 0, smoothstep(x / S));
+        p = lerp(10, gammaDeg + aoaDeg, smoothstep(x / 600));
       } else if (dist <= dE) {
         h = cruiseAltM;
         p = 0;
       } else if (dist < dTouch) {
         const t = (dist - dE) / Math.max(1, dTouch - dE);
-        // Smooth descent curve into the flare (mirrors the soft top-of-climb)
-        const descentShape = 1 - (t * t * (3 - 2 * t));
-        h = cruiseAltM * Math.pow(descentShape, 1.15);
-        p = t < 0.82 ? -2.0 * Math.sin(Math.PI * Math.min(1, t / 0.82)) : lerp(0, 3.2, smoothstep((t - 0.82) / 0.18));
+        h = cruiseAltM * Math.pow(1 - t, 1.25);
+        p = t < 0.88 ? -2.5 * Math.sin(Math.PI * Math.min(1, t / 0.88)) : lerp(0, 4, smoothstep((t - 0.88) / 0.12));
       } else {
-        const rollout = Math.max(1, cum[cum.length - 1] - dTouch);
-        p = 3.2 * (1 - smoothstep((dist - dTouch) / Math.min(400, rollout)));
-        h = 0;
+        p = 4 * (1 - smoothstep((dist - dTouch) / 300));
       }
-      altM.push(Math.max(0, h));
-      alt.push(cruiseAltM > 0 ? Math.max(0, h) / cruiseAltM : 0);
+      altM.push(h);
+      alt.push(h / cruiseAltM);
       pitch.push(p);
     });
 
@@ -383,13 +375,13 @@
     // arrives exactly when the timer ends.
     // Take-off and landing get short, punchy slices; cruise gets the rest. Caps stay modest so a
     // multi-hour session still spends most of its time moving across the route, not parked on a runway zoom.
-    const t3 = clamp(clamp(focusSeconds * 0.09, 120, 360) / focusSeconds, 0.001, 0.16) * focusSeconds;
+    const t3 = clamp(clamp(focusSeconds * 0.11, 150, 420) / focusSeconds, 0.001, 0.22) * focusSeconds;
     const dCruise = Math.max(1, dE - dD);
-    const t1 = clamp((1.5 * dD * (focusSeconds - t3)) / (2 * dCruise + 1.5 * dD), 18, focusSeconds * 0.14);
+    const t1 = clamp((1.6 * dD * (focusSeconds - t3)) / (2 * dCruise + 1.6 * dD), 20, focusSeconds * 0.18);
     const w1 = t1 / focusSeconds;
     const w3 = t3 / focusSeconds;
     const cruiseSeconds = Math.max(1, focusSeconds - t1 - t3);
-    const s0 = clamp((1.5 * dD / t1) / (dCruise / cruiseSeconds), 1, 1.85);
+    const s0 = clamp((1.6 * dD / t1) / (dCruise / cruiseSeconds), 1, 2);
     return { pts, cum, head, alt, altM, cruiseAltM, pitch, bank, dLift, dD, dE, dTouch, w1, w3, s0, end: cum[cum.length - 1], depRunway: dep.name, arrRunway: arr.name };
   }
 
@@ -398,16 +390,13 @@
   // the time that is left, then decelerate on landing.
   function distanceAt(fraction) {
     const f = clamp(fraction, 0, 1);
-    if (f <= flightPath.w1) return flightPath.dD * Math.pow(f / flightPath.w1, 1.55);
+    if (f <= flightPath.w1) return flightPath.dD * Math.pow(f / flightPath.w1, 1.6);
     if (f >= 1 - flightPath.w3) {
       const u = clamp((f - (1 - flightPath.w3)) / flightPath.w3, 0, 1);
-      return flightPath.dE + (flightPath.end - flightPath.dE) * (1 - Math.pow(1 - u, 1.55));
+      return flightPath.dE + (flightPath.end - flightPath.dE) * (1 - Math.pow(1 - u, 1.6));
     }
-    // Cruise: mild ease-out of the post-climb speed into steady cruise, then a touch of front-loading
-    // so long-haul legs still move on screen instead of crawling for most of the timer.
     const g = (f - flightPath.w1) / (1 - flightPath.w1 - flightPath.w3);
-    const gMotion = Math.pow(g, 0.88); // covers distance a bit earlier in the cruise window
-    return flightPath.dD + (flightPath.dE - flightPath.dD) * (gMotion + (flightPath.s0 - 1) * gMotion * (1 - gMotion));
+    return flightPath.dD + (flightPath.dE - flightPath.dD) * (g + (flightPath.s0 - 1) * g * (1 - g));
   }
   function stateAtDistance(distance) {
     const { pts, cum, head, alt, altM, pitch, bank } = flightPath;
@@ -932,13 +921,12 @@
   // climb looks like a take-off climb at any zoom; it is soft-capped in pixels so a steep climb never lifts the plane out of
   // the frame, and never lower than the schematic cruise height (so cruise looks as before).
   function heightUnits(altM, alt01, metersPerPixel, unitMeters) {
-    // Continuous schematic height from ground to cruise — same curve for the plane and the contrail,
-    // so the climb→cruise transition never forms a visual cliff.
-    const t = clamp(alt01, 0, 1);
-    const eased = t * t * (3 - 2 * t);
-    // A little real lift near the runway so take-off still reads at close zoom
-    const groundBoost = Math.min(Math.max(0, altM) / Math.max(unitMeters, 1), CRUISE_HEIGHT * 0.45) * (1 - eased);
-    return groundBoost + CRUISE_HEIGHT * eased;
+    const pxPerUnit = unitMeters / metersPerPixel;
+    const realPx = altM / metersPerPixel;
+    const KNEE = 220;
+    const CAP = 360;
+    const px = realPx <= KNEE ? realPx : KNEE + (CAP - KNEE) * (1 - Math.exp(-(realPx - KNEE) / (CAP - KNEE)));
+    return Math.max(px / pxPerUnit, alt01 * CRUISE_HEIGHT);
   }
 
   // How much bigger than its normal on-screen size the plane is drawn: 1 at the automatic zoom, doubling per zoom level
@@ -949,16 +937,14 @@
 
   // Zoom for the current stage of the flight: close on the runway, wider in the climb, widest at cruise.
   function scheduledZoom(state) {
-    const { dLift, dD, dE, dTouch, end } = flightPath;
-    const cruiseSpan = Math.max(1, dE - dD);
-    // Ease zoom with the route: leave the runway behind, settle into a closer cruise follow, then tighten again for landing.
-    const climbEnd = dD + Math.min(55000, Math.max(12000, cruiseSpan * 0.12));
-    const descentStart = dE - Math.min(55000, Math.max(12000, cruiseSpan * 0.12));
+    const { dLift, dD, dE, dTouch } = flightPath;
+    const climbEnd = dD + 15000;
+    const descentStart = dE - 15000;
     const d = state.dist;
     if (d <= dLift) return RUNWAY_ZOOM;
-    if (d < climbEnd) return lerp(RUNWAY_ZOOM, cruiseZoom, smoothstep((d - dLift) / Math.max(1, climbEnd - dLift)));
+    if (d < climbEnd) return lerp(RUNWAY_ZOOM, cruiseZoom, smoothstep((d - dLift) / (climbEnd - dLift)));
     if (d <= descentStart) return cruiseZoom;
-    if (d < dTouch) return lerp(cruiseZoom, RUNWAY_ZOOM, smoothstep((d - descentStart) / Math.max(1, dTouch - descentStart)));
+    if (d < dTouch) return lerp(cruiseZoom, RUNWAY_ZOOM, smoothstep((d - descentStart) / (dTouch - descentStart)));
     return RUNWAY_ZOOM;
   }
 

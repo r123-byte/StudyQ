@@ -1307,3 +1307,5 @@ body.boarding-page .footer-bottom { border-top-color:rgba(255,255,255,.28); }
 body.boarding-page .footer-bottom p { color:rgba(255,255,255,.82); }
 @media (max-width:760px) { body.boarding-page .site-footer { padding:2.25rem 1.25rem 1.25rem; border-radius:1.5rem; margin-top:1.25rem; } }
 @media (prefers-reduced-transparency:reduce) { body.boarding-page .site-footer { -webkit-backdrop-filter:none; backdrop-filter:none; background:rgba(62,108,205,.92); } }
+body.session-page .asset-license-credit { display:block; margin-top:.4rem; color:#64748b; font-size:.72rem; font-weight:500; }
+body.session-page .asset-license-credit a { color:inherit; text-decoration:underline; text-underline-offset:.15em; }

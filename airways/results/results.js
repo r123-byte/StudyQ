@@ -65,7 +65,6 @@
   let applyZoomAnchor = () => {}; // makes wheel / pinch zoom aim at the plane while following (set once the map exists)
   let userGesture = false;
   let userPanned = false;
-  let lockTime = 0;           // seconds since the camera mode last changed
   let cruiseZoom = 8;
   let lastPct = -1;
   let lastFrame = 0;
@@ -903,14 +902,10 @@
   }
 
   // ── Camera, lines and animation loop ─────────────────────────────────
-  // Follow easing: one shared time constant for centre AND zoom (the old version used two,
-  // so the zoom chased the centre and the camera oscillated). After a short ease the camera
-  // locks rigidly onto the plane, so the motion is exactly as smooth as the plane's own path.
-  const FOLLOW_EASE = 1.1;    // seconds of gentle easing after the camera mode changes
-  const FOLLOW_TAU = 0.28;    // smoothing constant while easing
+  // Smooth the map center and zoom continuously so camera updates do not snap to each frame.
+  const FOLLOW_TAU = 0.12;
   function setFollowing(on) {
     following = on;
-    lockTime = 0;
     applyZoomAnchor();
     if (!cameraToggle) return;
     cameraToggle.setAttribute('aria-pressed', String(on));
@@ -955,7 +950,6 @@
 
   // Keeps the plane in the middle of the map. While the user is dragging or zooming we leave the camera alone.
   function followCamera(fraction, state, dt) {
-    lockTime += dt;
     if (!fitCam || !state) return;
     if (userGesture || pointerHeld || performance.now() < inputUntil) { desiredPitch = null; return; }
     if (cameraIsFree(fraction)) return;
@@ -981,12 +975,6 @@
       if (Math.abs(pitch - desiredPitch) < 0.05) { options.pitch = desiredPitch; desiredPitch = null; }
       else options.pitch = lerp(pitch, desiredPitch, 1 - Math.exp(-dt / 0.5));
     }
-    // Rigid once locked: the camera simply sits on the smoothly moving target every frame.
-    if (lockTime >= FOLLOW_EASE) {
-      map.jumpTo(options);
-      return;
-    }
-    // Gentle exponential ease (same constant for centre and zoom) so mode changes glide.
     const a = 1 - Math.exp(-dt / FOLLOW_TAU);
     map.jumpTo({ ...options, center: [lerp(current.lng, lng, a), lerp(current.lat, lat, a)], zoom: lerp(map.getZoom(), zoom, a) });
   }
@@ -1016,7 +1004,7 @@
   const tilesSeen = new Set();
   let tileQueue = [];
   let tilesInflight = 0;
-  const TILE_CONCURRENCY = 6;
+  const TILE_CONCURRENCY = 4;
   const tileXY = (lng, lat, z) => {
     const n = 2 ** z;
     const x = Math.floor((lng + 180) / 360 * n);
@@ -1055,22 +1043,23 @@
   }
   let lastLookahead = -1e9;
   function prefetchAhead(fraction, now) {
-    if (now - lastLookahead < 500) return;
+    if (now - lastLookahead < 750) return;
     lastLookahead = now;
     const seconds = Math.max(1, focusSeconds);
-    for (const ahead of [0, 2, 4, 7, 11, 16, 24]) {
+    for (const ahead of [0, 3, 7, 12]) {
       const f = clamp(fraction + ahead / seconds, 0, 1);
       const st = stateAtDistance(distanceAt(f));
       const z = Math.floor(scheduledZoom(st) + userZoomOffset);
-      queueTilesAround(st.lng, st.lat, z, 2, ahead);          // what the viewport will show
-      queueTilesAround(st.lng, st.lat, z - 1, 2, ahead + 0.3); // far field of a tilted view and zoom-out fallback
-      queueTilesAround(st.lng, st.lat, z - 2, 1, ahead + 0.6);
+      const ring = ahead === 0 ? 2 : 1;
+      queueTilesAround(st.lng, st.lat, z, ring, ahead);          // what the viewport will show
+      queueTilesAround(st.lng, st.lat, z - 1, ring, ahead + 0.3); // far field of a tilted view and zoom-out fallback
+      queueTilesAround(st.lng, st.lat, z - 2, 0, ahead + 0.6);
     }
   }
   // Coarse tiles for the whole route, so there is always something to show under any gap.
   function prefetchRoute() {
     const { pts } = flightPath;
-    const step = Math.max(1, Math.floor(pts.length / 80));
+    const step = Math.max(1, Math.floor(pts.length / 48));
     for (let i = 0; i < pts.length; i += step) {
       queueTilesAround(pts[i].lng, pts[i].lat, 5, 1, 50);
       queueTilesAround(pts[i].lng, pts[i].lat, 7, 1, 60);
@@ -1210,7 +1199,6 @@
           setFollowing(false);
         } else if (following && planeState && fitCam && !(liveFraction() <= 0 && !interval)) {
           userZoomOffset = clamp(map.getZoom() - scheduledZoom(planeState), -6, 5);
-          lockTime = 0;
         }
       });
 

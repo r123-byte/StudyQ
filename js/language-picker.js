@@ -1,10 +1,6 @@
 (function () {
   "use strict";
 
-  const flagPaths = {
-    en: "../assets/flag-england.svg",
-    nl: "../assets/flag-netherlands.svg"
-  };
   const languageNames = {
     en: {
       name: "English",
@@ -34,7 +30,9 @@
       const lang = language === "en" ? "en" : "nl";
       const copy = languageNames[lang];
       currentName.textContent = copy.name;
-      currentFlag.src = flagPaths[lang];
+      const currentPath = currentFlag.getAttribute("src") || currentFlag.src;
+      const directory = currentPath.slice(0, currentPath.lastIndexOf("/") + 1);
+      currentFlag.setAttribute("src", directory + (lang === "nl" ? "flag-netherlands.svg" : "flag-england.svg"));
       trigger.setAttribute("aria-label", copy.label);
       menu.setAttribute("aria-label", copy.menu);
       options.forEach(function (option) {
@@ -108,7 +106,12 @@
 
     let savedLanguage = document.documentElement.lang;
     try {
-      savedLanguage = localStorage.getItem("StudyQ-language") || savedLanguage || "nl";
+      const storedLanguage = localStorage.getItem("StudyQ-language");
+      const legacyLanguage = localStorage.getItem("studyq.language");
+      savedLanguage = storedLanguage || legacyLanguage || savedLanguage || "nl";
+      if (!storedLanguage && (legacyLanguage === "en" || legacyLanguage === "nl")) {
+        localStorage.setItem("StudyQ-language", legacyLanguage);
+      }
     } catch (error) {
       console.warn("Unable to read the saved language.", error);
     }

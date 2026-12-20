@@ -260,7 +260,7 @@
     const Fll = fromLocal(d, F);
 
     const total = haversineM(C, Fll);
-    const turn = Math.min(12000, total * 0.2);
+    const turn = Math.min(80000, total * 0.2);
     const fD = turn / total;
     const fE = 1 - turn / total;
     const eps = 2000 / total;
@@ -299,15 +299,13 @@
     const dTouch = cum[iT] + 450;
 
     // ── Take-off physics ──────────────────────────────────────────────
-    //  1. Ground roll, then rotation at V_R: pitch rises smoothly (about 3°/s) to ~10° while the wheels stay on the runway.
-    //  2. Lift-off: the aircraft only starts to climb here. The flight-path angle is 0 at the wheels-off moment and builds
-    //     to ~9° (an A320 climbs at roughly 3000 ft/min at ~160 kt, so about 9-10°) over the next few hundred metres.
-    //  3. Pitch attitude = flight-path angle + angle of attack (~5.5° at climb speed). The nose therefore goes on up to
-    //     ~14° just after lift-off, instead of hanging at 10° close to the ground.
+    //  1. Ground roll, then rotation at V_R: pitch rises smoothly to ~8° while the wheels stay on the runway.
+    //  2. Lift-off: the flight-path angle starts at 0 and builds gradually to at most ~5° over the climb distance.
+    //  3. Pitch attitude follows the flight-path angle plus angle of attack, so the nose stays only modestly above the path.
     //  4. The climb gradient then eases off as the aircraft accelerates, and it levels out smoothly at cruise level.
     // Altitude is the integral of the gradient (in metres), so the shape of the climb is physical by construction.
     const S = Math.max(1000, dD - dLift);   // ground distance available for the climb
-    const G0 = 0.09;                        // gentle climb angle — keeps the path readable on the map
+    const G0 = 0.09;                        // about a 5° maximum climb angle
     const SR = 500;                         // metres to establish the climb angle after lift-off
     const SU = S * 0.38;                    // start easing toward level early so the top of climb is a smooth curve, not a cliff
     const STEP = 25;
@@ -320,19 +318,12 @@
     const gradient = x => baseGradient(x) * gradientScale;
     const climbTable = [0];
     for (let x = STEP; x <= S + STEP; x += STEP) climbTable.push(climbTable[climbTable.length - 1] + gradient(x - STEP / 2) * STEP);
-    const cruiseAltM = Math.max(900, Math.min(TARGET_CRUISE, climbTable[Math.min(climbTable.length - 1, Math.round(S / STEP))] || 900));
+    const cruiseAltM = Math.min(TARGET_CRUISE, climbTable[Math.min(climbTable.length - 1, Math.round(S / STEP))]);
     const climbAlt = x => {
       const i = clamp(x / STEP, 0, climbTable.length - 1);
       const lo = Math.floor(i);
       return lerp(climbTable[lo], climbTable[Math.min(lo + 1, climbTable.length - 1)], i - lo);
     };
-    // Extra ease so altitude approaches cruise along a smooth S-curve (kills the climb→cruise "cliff" on the path and trail).
-    const climbEase = x => {
-      const u = clamp(x / S, 0, 1);
-      const shaped = u * u * (3 - 2 * u); // smoothstep
-      return cruiseAltM * shaped;
-    };
-
     const alt = [];     // 0..1 fraction of cruise level (drives trail, bank, etc.)
     const altM = [];    // metres above the ground
     const pitch = [];
@@ -343,12 +334,8 @@
         p = dist > dRotate ? 8 * smoothstep((dist - dRotate) / (dLift - dRotate)) : 0;
       } else if (dist < dD) {
         const x = dist - dLift;
-        // Blend physical gradient climb into the smooth S-curve so the top never has a kink
-        const physical = Math.min(cruiseAltM, climbAlt(x));
-        const eased = climbEase(x);
-        const blend = smoothstep(x / Math.max(1, S * 0.55));
-        h = lerp(physical, eased, blend);
-        h = Math.min(cruiseAltM, h);
+        // Use the integrated climb gradient directly so the altitude path matches the aircraft's pitch.
+        h = Math.min(cruiseAltM, climbAlt(x));
         const gammaDeg = Math.atan(gradient(x)) * 180 / Math.PI;
         const aoaDeg = lerp(4, 0, smoothstep(x / S));
         p = lerp(8, gammaDeg + aoaDeg, smoothstep(x / 800));

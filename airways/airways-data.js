@@ -10,11 +10,20 @@
   // Rough block time: cruise at ~830 km/h plus 35 minutes for taxi, climb and descent.
   const flightMinutes = (a, b) => Math.max(30, Math.round((distanceKm(a, b) / 830 * 60 + 35) / 5) * 5);
   const sessionSeconds = (duration, a, b) => duration === 'real' ? flightMinutes(a, b) * 60 : duration === 'flexible' ? 3600 : Number(duration) * 60;
+  const i18n = () => window.StudyQAirwaysI18n;
+  const tr = (key, vars, fallback) => {
+    const text = i18n() ? i18n().t(key, vars) : key;
+    return text === key ? fallback : text;
+  };
+  // Hour unit follows the interface language ("1 h 30 min" / "1 u 30 min").
   const formatMinutes = minutes => {
     const h = Math.floor(minutes / 60);
     const m = minutes % 60;
-    return h ? (m ? `${h} h ${m} min` : `${h} h`) : `${m} min`;
+    const unit = tr('unit.h', undefined, 'h');
+    return h ? (m ? `${h} ${unit} ${m} min` : `${h} ${unit}`) : `${m} min`;
   };
+  // City name in the current interface language (London / Londen, Tokyo / Tokio, ...).
+  const cityName = airport => (airport && tr(`city.${airport.code}`, undefined, airport.city)) || '';
   // Preset lengths, or a custom length from 1 to 90 minutes. Anything else falls back to 5.
   const normalizeBreaks = value => {
     const text = String(value ?? '');
@@ -27,10 +36,12 @@
   };
   const breakLabel = value => {
     const parsed = normalizeBreaks(value);
-    if (parsed === 'off') return 'No breaks';
-    if (parsed === '5' || parsed === '10' || parsed === '15') return `${parsed} min breaks`;
-    return `Custom · ${parsed} min`;
+    if (parsed === 'off') return tr('book.breaks.off', undefined, 'No breaks');
+    if (parsed === '5' || parsed === '10' || parsed === '15') return tr(`book.breaks.${parsed}`, undefined, `${parsed} min breaks`);
+    return tr('dur.customValue', { time: `${parsed} min` }, `Custom · ${parsed} min`);
   };
+  // Label of a duration preset in the current interface language.
+  const durationLabel = (value, fallback) => tr(`dur.${value}`, undefined, fallback || value);
 
   window.StudyQAirways = Object.freeze({
     airports: Object.freeze([
@@ -50,7 +61,9 @@
     flightMinutes,
     sessionSeconds,
     formatMinutes,
+    cityName,
     normalizeBreaks,
-    breakLabel
+    breakLabel,
+    durationLabel
   });
 })();

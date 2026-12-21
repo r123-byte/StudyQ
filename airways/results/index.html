@@ -94,19 +94,19 @@
               <span id="language-current">English</span>
               <svg class="chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>
             </button>
-            <div class="language-menu" id="language-menu" role="menu" aria-label="Choose language" hidden>
+            <div class="language-menu" id="language-menu" role="menu" aria-label="Choose language" data-i18n-aria="lang.choose" hidden>
               <button class="language-option" type="button" role="menuitemradio" aria-checked="true" data-language="en"><img class="language-flag" src="../../assets/flag-england.svg" alt=""><span>English</span></button>
               <button class="language-option" type="button" role="menuitemradio" aria-checked="false" data-language="nl"><img class="language-flag" src="../../assets/flag-netherlands.svg" alt=""><span>Dutch</span></button>
             </div>
-            <select id="language-select" class="language-sync-select" aria-label="Language" tabindex="-1" aria-hidden="true"><option value="en">English</option><option value="nl">Dutch</option></select>
+            <select id="language-select" class="language-sync-select" aria-label="Language" data-i18n-aria="lang.field" tabindex="-1" aria-hidden="true"><option value="en">English</option><option value="nl">Dutch</option></select>
           </div>
         </div>
       </header>
 
       <main class="hero results-hero">
-        <h1 class="sr-only">StudyQ Airways study session</h1>
+        <h1 class="sr-only" data-i18n="session.heading">StudyQ Airways study session</h1>
 
-        <section class="study-session-layout" aria-label="Study session">
+        <section class="study-session-layout" aria-label="Study session" data-i18n-aria="session.regionAria">
           <div class="globe-panel airways-panel">
             <header class="globe-panel-heading">
               <div>
@@ -117,7 +117,7 @@
                 <button class="glass-button globe-reset" type="button" id="globe-reset" data-i18n="session.resetView">Reset view</button>
               </div>
             </header>
-            <div class="globe-stage" id="route-stage" role="region" aria-label="Interactive satellite map showing your simulated route">
+            <div class="globe-stage" id="route-stage" role="region" aria-label="Interactive satellite map showing your simulated route" data-i18n-aria="session.mapAria">
               <div class="route-map" id="route-map"></div>
               <div class="globe-fallback" id="globe-fallback">Loading the satellite map…</div>
             </div>
@@ -130,7 +130,7 @@
             <h2 id="session-title" data-i18n="session.ready">Ready for take-off?</h2>
             <p class="session-route-label"><span id="origin-city"></span><span aria-hidden="true"> → </span><span id="destination-city"></span></p>
             <div class="timer-card" id="timer-card">
-              <button class="timer-card-fullscreen" id="btn-fullscreen" type="button" aria-label="Fullscreen timer" title="Fullscreen timer">
+              <button class="timer-card-fullscreen" id="btn-fullscreen" type="button" aria-label="Fullscreen flight" title="Fullscreen flight" data-i18n-aria="session.fullscreen" data-i18n-title="session.fullscreen">
                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3"></path><path d="M21 8V5a2 2 0 0 0-2-2h-3"></path><path d="M3 16v3a2 2 0 0 0 2 2h3"></path><path d="M16 21h3a2 2 0 0 0 2-2v-3"></path></svg>
               </button>
               <div class="mode-label" id="mode-label"><svg id="mode-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v4"></path><path d="M12 18v4"></path><path d="M4.93 4.93l2.83 2.83"></path><path d="M16.24 16.24l2.83 2.83"></path><path d="M2 12h4"></path><path d="M18 12h4"></path><path d="M4.93 19.07l2.83-2.83"></path><path d="M16.24 7.76l2.83-2.83"></path></svg><span id="mode-text" data-i18n="session.focus">Focus</span></div>
@@ -176,7 +176,7 @@
     </div>
     <div class="footer-bottom">
       <p data-footer-i18n="copyright">&copy; 2026 StudyQ. All rights reserved.</p>
-      <small class="asset-license-credit">StudyQ Airways model and imagery (modified by StudyQ) · <a rel="license" href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></small>
+      <small class="asset-license-credit"><span data-i18n="footer.credit">StudyQ Airways model and imagery (modified by StudyQ) ·</span> <a rel="license" href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></small>
     </div>
   </footer>
   <script src="../../js/footer-i18n.js"></script>

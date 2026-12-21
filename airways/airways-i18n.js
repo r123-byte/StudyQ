@@ -3,6 +3,26 @@
   const STORAGE_KEY = 'StudyQ-language';
   const dict = {
     en: {
+      'nav.aria': 'StudyQ navigation',
+      'nav.start': 'START HERE',
+      'nav.study': 'STUDY',
+      'nav.focus': 'FOCUS & PLAN',
+      'nav.practiceTest': 'Practice Test',
+      'nav.airways': 'Airways',
+      'nav.note': 'Free tools, made for students.',
+      'nav.collapse': 'Collapse navigation',
+      'nav.expand': 'Expand navigation',
+      'nav.tools': 'Study tools',
+      'footer.credit': 'StudyQ Airways model and imagery (modified by StudyQ) ·',
+      // Airport cities
+      'city.AMS': 'Amsterdam',
+      'city.LHR': 'London',
+      'city.CDG': 'Paris',
+      'city.FRA': 'Frankfurt',
+      'city.JFK': 'New York',
+      'city.SIN': 'Singapore',
+      'city.HND': 'Tokyo',
+      'city.YYZ': 'Toronto',
       // Shared chrome
       'back.home': 'Back to home',
       'back.changeSession': 'Change session',
@@ -94,8 +114,8 @@
       'session.descent': 'Get ready for landing',
       'session.landing': 'Landing',
       'session.arrived': 'Welcome to {city}',
-      'session.shortBreak': 'Short layover',
-      'session.longBreak': 'Long layover',
+      'session.shortBreak': 'Short break',
+      'session.longBreak': 'Long break',
       'session.focus': 'Focus',
       'session.following': 'Following plane',
       'session.follow': 'Follow plane',
@@ -125,9 +145,67 @@
       'dur.180': '3 hours',
       'dur.240': '4 hours',
       'dur.flexible': 'Flexible / Any duration',
+      'lang.choose': 'Choose language',
+      'lang.field': 'Language',
+      'unit.h': 'h',
+      'unit.min': 'min',
+      // Booking: tip, labels, history
+      'book.tip.titleTime': '{time} is a long flight',
+      'book.tip.textOff': 'Breaks are switched off. For a session this long, a short break in between keeps you sharp all the way to landing.',
+      'book.tip.textOn': 'Take a short break in between. A few minutes away from the screen helps you stay focused until landing.',
+      'book.aria.ongoing': 'Ongoing flights',
+      'book.aria.tabs': 'Airways',
+      'book.aria.origin': 'Choose origin airport',
+      'book.aria.destination': 'Choose destination airport',
+      'book.aria.searchOrigin': 'Search origin airport',
+      'book.aria.searchDestination': 'Search destination airport',
+      'book.aria.duration': 'Preferred study duration',
+      'book.aria.breaks': 'Preferred break length',
+      'book.aria.customHours': 'Custom hours',
+      'book.aria.customMinutes': 'Custom minutes',
+      'book.aria.customBreak': 'Custom break minutes',
+      'book.swap': 'Swap airports',
+      'book.swapAria': 'Swap origin and destination',
+      'book.history.cities': '{from} to {to}',
+      'book.history.progressAria': '{pct}% of the flight completed',
+      'book.history.removeAria': 'Remove {from} to {to} flight',
+      'dur.customValue': 'Custom · {time}',
+      'dur.realValue': 'Real flight time · {time}',
+      'board.seatLabel': 'Seat {seat}',
+      // Session extras
+      'session.heading': 'StudyQ Airways study session',
+      'session.regionAria': 'Study session',
+      'session.mapAria': 'Interactive satellite map showing your simulated route',
+      'session.mapLoading': 'Loading the satellite map…',
+      'session.mapUnavailable': 'The interactive map is unavailable in this browser. Your study timer is still ready.',
+      'session.mapKeyMissing': 'Add your MapTiler API key in results.js to show the satellite map. Your study timer is still ready.',
+      'session.mapKeyRejected': 'MapTiler rejected the API key. Check the key and its allowed domains.',
+      'session.mapInvalidRoute': 'Choose a valid route to show the map.',
+      'session.status.focusDone': 'Focus block complete. Take a break before the next one.',
+      'session.status.complete': 'Study session complete. The simulated route has reached its destination.',
+      'session.status.breakDone': 'Break complete. Start the next focus block when you are ready.',
       'dur.custom': 'Custom time'
     },
     nl: {
+      'nav.aria': 'StudyQ-navigatie',
+      'nav.start': 'BEGIN HIER',
+      'nav.study': 'STUDEREN',
+      'nav.focus': 'FOCUS & PLANNEN',
+      'nav.practiceTest': 'Oefentoets',
+      'nav.airways': 'Airways',
+      'nav.note': 'Gratis tools, gemaakt voor studenten.',
+      'nav.collapse': 'Navigatie inklappen',
+      'nav.expand': 'Navigatie uitklappen',
+      'nav.tools': 'Studietools',
+      'footer.credit': 'StudyQ Airways-model en beeldmateriaal (aangepast door StudyQ) ·',
+      'city.AMS': 'Amsterdam',
+      'city.LHR': 'Londen',
+      'city.CDG': 'Parijs',
+      'city.FRA': 'Frankfurt',
+      'city.JFK': 'New York',
+      'city.SIN': 'Singapore',
+      'city.HND': 'Tokio',
+      'city.YYZ': 'Toronto',
       'back.home': 'Terug naar home',
       'back.changeSession': 'Sessie wijzigen',
       'back.changeFlight': 'Vlucht wijzigen',
@@ -201,9 +279,9 @@
       'board.gate': 'Gate',
       'board.seat': 'Stoel',
       'board.distance': 'Afstand',
-      'board.boarding': 'Boarden',
+      'board.boarding': 'Instappen',
       'board.now': 'Nu',
-      'board.go': 'Ga',
+      'board.go': 'Naar gate',
       'board.error': 'Kies eerst een route. Ga terug en kies twee verschillende luchthavens.',
       'board.change': 'Vlucht wijzigen',
       'session.title': 'Studiesessie | StudyQ Airways',
@@ -214,14 +292,14 @@
       'session.descent': 'Maak je klaar voor de landing',
       'session.landing': 'Landing',
       'session.arrived': 'Welkom in {city}',
-      'session.shortBreak': 'Korte tussenstop',
-      'session.longBreak': 'Lange tussenstop',
+      'session.shortBreak': 'Korte pauze',
+      'session.longBreak': 'Lange pauze',
       'session.focus': 'Focus',
       'session.following': 'Volgt vliegtuig',
       'session.follow': 'Volg vliegtuig',
       'session.resetView': 'Weergave resetten',
       'session.start': 'Start',
-      'session.pause': 'Pauze',
+      'session.pause': 'Pauzeren',
       'session.resume': 'Hervatten',
       'session.currentTime': 'Huidige tijd:',
       'session.fullscreen': 'Vlucht volledig scherm',
@@ -231,7 +309,7 @@
       'session.soundOff': 'Geluid uit',
       'session.progress': '{pct}% van de route',
       'session.status.running': 'Focussessie bezig. De gesimuleerde route volgt de timer.',
-      'session.status.break': 'Pauzetimer bezig.',
+      'session.status.break': 'Pauzetimer loopt.',
       'session.status.paused': 'Sessie gepauzeerd. De gesimuleerde route is ook gepauzeerd.',
       'session.status.welcome': 'Welkom terug. Je vlucht staat stil waar je was gebleven.',
       'session.status.choose': 'Ga terug naar Airways en kies twee verschillende luchthavens en een studieduur.',
@@ -244,6 +322,43 @@
       'dur.180': '3 uur',
       'dur.240': '4 uur',
       'dur.flexible': 'Flexibel / Elke duur',
+      'lang.choose': 'Kies taal',
+      'lang.field': 'Taal',
+      'unit.h': 'u',
+      'unit.min': 'min',
+      'book.tip.titleTime': '{time} is een lange vlucht',
+      'book.tip.textOff': 'Pauzes staan uit. Bij een sessie van deze lengte houdt een korte pauze tussendoor je scherp tot aan de landing.',
+      'book.tip.textOn': 'Neem tussendoor een korte pauze. Een paar minuten weg van het scherm helpt je gefocust te blijven tot de landing.',
+      'book.aria.ongoing': 'Lopende vluchten',
+      'book.aria.tabs': 'Airways',
+      'book.aria.origin': 'Kies vertrekluchthaven',
+      'book.aria.destination': 'Kies aankomstluchthaven',
+      'book.aria.searchOrigin': 'Zoek vertrekluchthaven',
+      'book.aria.searchDestination': 'Zoek aankomstluchthaven',
+      'book.aria.duration': 'Gewenste studieduur',
+      'book.aria.breaks': 'Gewenste pauzelengte',
+      'book.aria.customHours': 'Aangepaste uren',
+      'book.aria.customMinutes': 'Aangepaste minuten',
+      'book.aria.customBreak': 'Aangepaste pauzeminuten',
+      'book.swap': 'Luchthavens omwisselen',
+      'book.swapAria': 'Vertrek en aankomst omwisselen',
+      'book.history.cities': '{from} naar {to}',
+      'book.history.progressAria': '{pct}% van de vlucht voltooid',
+      'book.history.removeAria': 'Vlucht {from} naar {to} verwijderen',
+      'dur.customValue': 'Aangepast · {time}',
+      'dur.realValue': 'Echte vliegtijd · {time}',
+      'board.seatLabel': 'Stoel {seat}',
+      'session.heading': 'StudyQ Airways-studiesessie',
+      'session.regionAria': 'Studiesessie',
+      'session.mapAria': 'Interactieve satellietkaart met je gesimuleerde route',
+      'session.mapLoading': 'Satellietkaart laden…',
+      'session.mapUnavailable': 'De interactieve kaart is niet beschikbaar in deze browser. Je studietimer werkt nog steeds.',
+      'session.mapKeyMissing': 'Voeg je MapTiler-API-sleutel toe in results.js om de satellietkaart te tonen. Je studietimer werkt nog steeds.',
+      'session.mapKeyRejected': 'MapTiler heeft de API-sleutel geweigerd. Controleer de sleutel en de toegestane domeinen.',
+      'session.mapInvalidRoute': 'Kies een geldige route om de kaart te tonen.',
+      'session.status.focusDone': 'Focusblok voltooid. Neem een pauze voor het volgende blok.',
+      'session.status.complete': 'Studiesessie voltooid. De gesimuleerde route heeft de bestemming bereikt.',
+      'session.status.breakDone': 'Pauze voorbij. Start het volgende focusblok wanneer je klaar bent.',
       'dur.custom': 'Aangepaste tijd'
     }
   };
@@ -292,6 +407,12 @@
       if (key && pack[key] != null) el.setAttribute('placeholder', pack[key]);
     });
 
+    // data-i18n-title (tooltips)
+    document.querySelectorAll('[data-i18n-title]').forEach(el => {
+      const key = el.getAttribute('data-i18n-title');
+      if (key && pack[key] != null) el.setAttribute('title', pack[key]);
+    });
+
     // data-i18n-aria
     document.querySelectorAll('[data-i18n-aria]').forEach(el => {
       const key = el.getAttribute('data-i18n-aria');
@@ -310,7 +431,10 @@
     const trigger = document.getElementById('language-trigger');
     if (trigger) trigger.setAttribute('aria-label', pack['lang.label']);
     const select = document.getElementById('language-select');
-    if (select) select.value = lang;
+    if (select) { select.value = lang; select.setAttribute('aria-label', pack['lang.field']); }
+    document.querySelectorAll('#language-select option').forEach(option => { if (pack['lang.' + option.value]) option.textContent = pack['lang.' + option.value]; });
+    const menu = document.getElementById('language-menu');
+    if (menu) menu.setAttribute('aria-label', pack['lang.choose']);
     document.querySelectorAll('.language-option').forEach(btn => {
       const code = btn.getAttribute('data-language');
       btn.setAttribute('aria-checked', String(code === lang));

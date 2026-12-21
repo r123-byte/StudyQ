@@ -91,7 +91,7 @@
         <div class="header-actions">
           <a href="../" class="back-link" id="back-to-search">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"></path></svg>
-            <span data-i18n="back.changeFlight" data-i18n="board.change">Change flight</span>
+            <span data-i18n="back.changeFlight">Change flight</span>
           </a>
           <div class="language-switcher language-picker" id="language-picker">
             <button class="language-trigger" id="language-trigger" type="button" aria-haspopup="menu" aria-controls="language-menu" aria-expanded="false" aria-label="Language: English">
@@ -99,11 +99,11 @@
               <span id="language-current">English</span>
               <svg class="chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>
             </button>
-            <div class="language-menu" id="language-menu" role="menu" aria-label="Choose language" hidden>
+            <div class="language-menu" id="language-menu" role="menu" aria-label="Choose language" data-i18n-aria="lang.choose" hidden>
               <button class="language-option" type="button" role="menuitemradio" aria-checked="true" data-language="en"><img class="language-flag" src="../../assets/flag-england.svg" alt=""><span>English</span></button>
               <button class="language-option" type="button" role="menuitemradio" aria-checked="false" data-language="nl"><img class="language-flag" src="../../assets/flag-netherlands.svg" alt=""><span>Dutch</span></button>
             </div>
-            <select id="language-select" class="language-sync-select" aria-label="Language" tabindex="-1" aria-hidden="true"><option value="en">English</option><option value="nl">Dutch</option></select>
+            <select id="language-select" class="language-sync-select" aria-label="Language" data-i18n-aria="lang.field" tabindex="-1" aria-hidden="true"><option value="en">English</option><option value="nl">Dutch</option></select>
           </div>
         </div>
       </header>
@@ -162,7 +162,7 @@
             </article>
           </div>
           <p class="pass-error" id="pass-error" hidden data-i18n="board.error">Choose a route first. Go back and pick two different airports.</p>
-          <div class="pass-actions"><a class="ghost-button" id="pass-back" href="../"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m17 2 4 4-4 4"></path><path d="M3 11v-1a4 4 0 0 1 4-4h14"></path><path d="m7 22-4-4 4-4"></path><path d="M21 13v1a4 4 0 0 1-4 4H3"></path></svg><span data-i18n="back.changeFlight" data-i18n="board.change">Change flight</span></a></div>
+          <div class="pass-actions"><a class="ghost-button" id="pass-back" href="../"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m17 2 4 4-4 4"></path><path d="M3 11v-1a4 4 0 0 1 4-4h14"></path><path d="m7 22-4-4 4-4"></path><path d="M21 13v1a4 4 0 0 1-4 4H3"></path></svg><span data-i18n="back.changeFlight">Change flight</span></a></div>
         </section>
       </main>
     </div>

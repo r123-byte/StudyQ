@@ -15,6 +15,7 @@
   const FAR_DB = -18;           // how much quieter the fully zoomed-out view is than the fully zoomed-in view
   const RADIUS = 2;             // distance of the sound object from the listener (loudness is handled by zoom, not by this)
   const MAX_AZIMUTH = 72;       // degrees left/right when the plane is at the edge of the screen
+  const tr = (key, fallback) => { const text = window.StudyQAirwaysI18n ? window.StudyQAirwaysI18n.t(key) : key; return text === key ? fallback : text; };
   let muted = false;
   try { muted = localStorage.getItem(KEY) === 'off'; } catch {}
   const running = () => Boolean(icon.querySelector('rect'));
@@ -266,7 +267,7 @@
       place();
       master.gain.setTargetAtTime(on ? VOLUME : 0, context.currentTime, on ? 0.35 : 0.25);
     }
-    button.firstChild.textContent = muted ? 'Sound off' : 'Sound on';
+    button.firstChild.textContent = tr(muted ? 'session.soundOff' : 'session.soundOn', muted ? 'Sound off' : 'Sound on');
     button.setAttribute('aria-pressed', String(!muted));
   }
 
@@ -296,5 +297,6 @@
   new MutationObserver(setupHud).observe(layout, { childList: true, subtree: true });
   setupHud();
   ['pointerup', 'keyup'].forEach(type => addEventListener(type, () => setTimeout(sync, 0)));
+  window.addEventListener('studyq-language', sync);
   sync();
 })();

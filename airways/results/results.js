@@ -4,14 +4,16 @@
   // to your domain (HTTP referrers). Or set window.STUDYQ_MAPTILER_KEY before this script.
   const MAPTILER_KEY = window.STUDYQ_MAPTILER_KEY || 'wpHi9HK9fpZNH86BB5Wy';
   const SATELLITE_TILES = `https://api.maptiler.com/tiles/satellite-v2/{z}/{x}/{y}.jpg?key=${MAPTILER_KEY}`;
-  const MAP_PITCH = 35;            // 0 = straight top-down, higher = more tilted
-  const PLANE_PIXEL_SPAN = 64;     // wingspan on screen (CSS px) when zoomed out
+  const MAP_PITCH = 32;            // runway / overview tilt (0 = top-down)
+  const CRUISE_PITCH = 48;         // follow tilt in cruise — camera sits at the plane's level
+  const PLANE_PIXEL_SPAN = 64;     // wingspan on screen (CSS px) at runway zoom (about true scale there)
+  const CRUISE_PIXEL_SPAN = 40;    // wingspan on screen in cruise: the plane shrinks smoothly as the camera pulls back
   const PLANE_REAL_SPAN_M = 45;    // wingspan in metres when zoomed in on a runway
   const PLANE_MODEL_SPAN = 3.3;    // wingspan of the 3D model, in model units
   const GROUND_OFFSET = 0.62;      // model units from the plane's centre to the bottom of its wheels
-  const CRUISE_HEIGHT = 3.4;       // how high above its shadow the plane flies, in model units
+  const CRUISE_HEIGHT = 2.6;       // schematic cruise height above the shadow (model units) — modest, not stratospheric
   const RUNWAY_ZOOM = 16;          // map zoom while taking off and landing
-  const IMMERSIVE_PITCH = 55;      // map tilt in fullscreen mode
+  const IMMERSIVE_PITCH = 58;      // map tilt in fullscreen mode (still level with the plane)
   const TRAIL_PX = 220;            // length of the condensation trail on screen
 
   const data = window.StudyQAirways;
@@ -65,6 +67,7 @@
   let applyZoomAnchor = () => {}; // makes wheel / pinch zoom aim at the plane while following (set once the map exists)
   let userGesture = false;
   let userPanned = false;
+  let lockTime = 0;           // seconds since the camera mode last changed
   let cruiseZoom = 8;
   let lastPct = -1;
   let lastFrame = 0;
@@ -85,8 +88,14 @@
   let onStage = () => {};     // immersive HUD hook (set by setupImmersive)
 
   const _t = (k, v) => window.StudyQAirwaysI18n ? window.StudyQAirwaysI18n.t(k, v) : k;
+  // Texts that are set from script keep their translation key, so a language switch can re-render them.
+  let statusKey = '';
+  let fallbackKey = 'session.mapLoading';
+  let invalidRoute = false;
+  function setStatus(key) { statusKey = key; status.textContent = key ? _t(key) : ''; }
+  function setFallback(key) { fallbackKey = key; fallback.textContent = _t(key); }
   function computeStage() {
-    const city = destination.city;
+    const city = data.cityName(destination);
     if (currentFraction >= 1) return { key: 'arrived', title: _t('session.arrived', { city }), short: _t('session.landing'), kicker: _t('session.arrived', { city }), callout: _t('session.arrived', { city }) };
     if (mode !== 'focus') {
       const long = mode === 'longBreak';
@@ -106,9 +115,11 @@
       };
       return map[key];
     }
+    const dToc = flightPath.dToc ?? flightPath.dD;
+    const dTod = flightPath.dTod ?? flightPath.dE;
     if (d < flightPath.dLift) return { key: 'takeoff', title: _t('session.takingOff'), short: _t('session.takingOff'), kicker: _t('session.takingOff'), callout: _t('session.takingOff') };
-    if (d < flightPath.dD) return { key: 'climb', title: _t('session.climbing'), short: _t('session.climbing'), kicker: _t('session.climbing'), callout: _t('session.climbing') };
-    if (d < flightPath.dE) return { key: 'cruise', title: _t('session.cruising'), short: _t('session.cruising'), kicker: _t('session.cruising'), callout: _t('session.cruising') };
+    if (d < dToc) return { key: 'climb', title: _t('session.climbing'), short: _t('session.climbing'), kicker: _t('session.climbing'), callout: _t('session.climbing') };
+    if (d < dTod) return { key: 'cruise', title: _t('session.cruising'), short: _t('session.cruising'), kicker: _t('session.cruising'), callout: _t('session.cruising') };
     if (d < flightPath.dTouch) return { key: 'descent', title: _t('session.descent'), short: _t('session.descent'), kicker: _t('session.descent'), callout: _t('session.descent') };
     return { key: 'landing', title: _t('session.landing'), short: _t('session.landing'), kicker: _t('session.landing'), callout: _t('session.landing') };
   }
@@ -236,49 +247,77 @@
 
   // Builds the whole flight: runway roll, climb-out, great-circle cruise, approach, landing and roll-out.
   function buildFlightPath() {
+    // ── Route geometry ──────────────────────────────────────────────────
+    // Phases mirror a real airliner profile, scaled to the study timer:
+    //   ground roll → rotate → lift-off → initial climb → departure turn
+    //   → climb to cruise (TOC) → cruise → top of descent (TOD)
+    //   → descent → final approach (~3° glide) → flare → rollout
     const o = { lat: origin.lat, lng: origin.lon };
     const d = { lat: destination.lat, lng: destination.lon };
-    const dep = pickRunway(origin, bearingBetween(o, d));
-    const arr = pickRunway(destination, (bearingBetween(d, o) + 180) % 360);
+    const courseOut = bearingBetween(o, d);
+    const courseIn = (bearingBetween(d, o) + 180) % 360;
+    const dep = pickRunway(origin, courseOut);
+    const arr = pickRunway(destination, courseIn);
     const pts = [];
 
     const A = toLocal(o, dep.start);
     const B = toLocal(o, dep.end);
-    const L1 = Math.hypot(B.x - A.x, B.y - A.y);
+    const L1 = Math.max(1, Math.hypot(B.x - A.x, B.y - A.y));
     const u1 = { x: (B.x - A.x) / L1, y: (B.y - A.y) / L1 };
-    for (let s = 0; s < L1; s += 50) pts.push(fromLocal(o, { x: A.x + u1.x * s, y: A.y + u1.y * s }));
-    for (let s = 0; s <= 1500; s += 125) pts.push(fromLocal(o, { x: B.x + u1.x * s, y: B.y + u1.y * s }));
-    const climbEnd = { x: B.x + u1.x * 1500, y: B.y + u1.y * 1500 };
+
+    // Ground track along the departure runway (threshold → far end).
+    for (let s = 0; s < L1; s += 40) pts.push(fromLocal(o, { x: A.x + u1.x * s, y: A.y + u1.y * s }));
+
+    // Initial climb-out: stay on runway heading while gaining energy (~3–4 km).
+    const climbOutM = 3500;
+    for (let s = 0; s <= climbOutM; s += 100) pts.push(fromLocal(o, { x: B.x + u1.x * s, y: B.y + u1.y * s }));
+    const climbEnd = { x: B.x + u1.x * climbOutM, y: B.y + u1.y * climbOutM };
     const C = fromLocal(o, climbEnd);
 
+    // Arrival: final approach fix ~18 km from threshold on the landing runway axis (stable ~3° intercept).
     const T = toLocal(d, arr.start);
     const Z = toLocal(d, arr.end);
-    const L2 = Math.hypot(Z.x - T.x, Z.y - T.y);
+    const L2 = Math.max(1, Math.hypot(Z.x - T.x, Z.y - T.y));
     const u2 = { x: (Z.x - T.x) / L2, y: (Z.y - T.y) / L2 };
-    const F = { x: T.x - u2.x * 14000, y: T.y - u2.y * 14000 };
+    const finalLen = 18000;
+    const F = { x: T.x - u2.x * finalLen, y: T.y - u2.y * finalLen };
     const Fll = fromLocal(d, F);
 
-    const total = haversineM(C, Fll);
-    const turn = Math.min(12000, total * 0.2);
-    const fD = turn / total;
-    const fE = 1 - turn / total;
-    const eps = 2000 / total;
-    const D = gcPoint(C, Fll, fD);
-    const E = gcPoint(C, Fll, fE);
-    const bearingD = bearingBetween(D, gcPoint(C, Fll, fD + eps));
-    const bearingE = bearingBetween(gcPoint(C, Fll, fE - eps), E);
+    // Great-circle cruise body between end of departure turn and start of arrival turn.
+    const gcDist = Math.max(1, haversineM(C, Fll));
+    const turnOut = Math.min(18000, Math.max(6000, gcDist * 0.12));
+    const turnIn = Math.min(18000, Math.max(6000, gcDist * 0.12));
+    let fD = clamp(turnOut / gcDist, 0.02, 0.35);
+    let fE = clamp(1 - turnIn / gcDist, 0.65, 0.98);
+    if (fE <= fD + 0.05) {
+      // Very short hop: keep a thin cruise segment so phase logic still works.
+      fD = 0.42;
+      fE = 0.58;
+    }
+    const eps = Math.min(0.01, (fE - fD) * 0.05);
+    const Dpt = gcPoint(C, Fll, fD);
+    const Ept = gcPoint(C, Fll, fE);
+    const bearingD = bearingBetween(Dpt, gcPoint(C, Fll, fD + eps));
+    const bearingE = bearingBetween(gcPoint(C, Fll, Math.max(0, fE - eps)), Ept);
 
-    pts.push(...sampleBezier(o, climbEnd, u1, toLocal(o, D), headingVector(bearingD), 400));
+    // Departure turn: runway heading → en-route course (Bezier in local frame).
+    pts.push(...sampleBezier(o, climbEnd, u1, toLocal(o, Dpt), headingVector(bearingD), 350));
     const iD = pts.length - 1;
-    const cruiseSteps = clamp(Math.ceil(haversineM(D, E) / 8000), 40, 1500);
-    for (let i = 1; i <= cruiseSteps; i += 1) pts.push(gcPoint(D, E, i / cruiseSteps));
-    const iE = pts.length - 1;
-    pts.push(...sampleBezier(d, toLocal(d, E), headingVector(bearingE), F, u2, 400));
-    for (let s = 250; s <= 14000; s += 250) pts.push(fromLocal(d, { x: F.x + u2.x * s, y: F.y + u2.y * s }));
-    const iT = pts.length - 1;
-    for (let s = 50; s <= L2 * 0.85; s += 50) pts.push(fromLocal(d, { x: T.x + u2.x * s, y: T.y + u2.y * s }));
 
-    // Keep longitudes continuous so routes over the antimeridian (e.g. JFK to HND) draw correctly.
+    // Cruise: sample the great circle densely enough for smooth heading/bank.
+    const cruiseSteps = clamp(Math.ceil(haversineM(Dpt, Ept) / 6000), 48, 1800);
+    for (let i = 1; i <= cruiseSteps; i += 1) pts.push(gcPoint(Dpt, Ept, i / cruiseSteps));
+    const iE = pts.length - 1;
+
+    // Arrival turn onto final, then straight-in to the threshold.
+    pts.push(...sampleBezier(d, toLocal(d, Ept), headingVector(bearingE), F, u2, 350));
+    for (let s = 200; s <= finalLen; s += 200) pts.push(fromLocal(d, { x: F.x + u2.x * s, y: F.y + u2.y * s }));
+    const iT = pts.length - 1; // approximate threshold index
+
+    // Landing rollout along the runway (most of the available length).
+    for (let s = 40; s <= L2 * 0.9; s += 40) pts.push(fromLocal(d, { x: T.x + u2.x * s, y: T.y + u2.y * s }));
+
+    // Unwrap longitudes across the antimeridian so polylines and interpolation stay continuous.
     let previous = pts[0].lng;
     pts.forEach(point => {
       while (point.lng - previous > 180) point.lng -= 360;
@@ -288,115 +327,283 @@
 
     const cum = [0];
     for (let i = 1; i < pts.length; i += 1) cum[i] = cum[i - 1] + haversineM(pts[i - 1], pts[i]);
+    const pathEnd = cum[cum.length - 1];
     const head = pts.map((point, i) => bearingBetween(point, pts[Math.min(i + 1, pts.length - 1)]));
-    head[head.length - 1] = head[head.length - 2];
+    head[head.length - 1] = head[head.length - 2] ?? dep.heading;
 
-    const dLift = L1 * 0.72;     // lift-off point
-    const dRotate = L1 * 0.6;    // rotation speed V_R reached: the nose starts coming up here
-    const dD = cum[iD];
-    const dE = cum[iE];
-    const dTouch = cum[iT] + 450;
+    // ── Distance markers (metres along path) ────────────────────────────
+    const dRotate = L1 * 0.58;                         // VR — nose begins to rise
+    const dLift = L1 * 0.72;                           // wheels leave the ground
+    const dD = cum[iD];                                // end of departure turn / established on course
+    const dE = cum[iE];                                // start of arrival turn / near TOD region
+    const dTouch = cum[Math.min(iT, cum.length - 1)] + 350; // touchdown slightly past threshold
+    const dCruiseStart = dD;                           // TOC treated at end of departure for short hops; refined below
+    const dCruiseEnd = dE;
 
-    // ── Take-off physics ──────────────────────────────────────────────
-    //  1. Ground roll, then rotation at V_R: pitch rises smoothly to ~10° while the wheels stay on the runway.
-    //  2. Lift-off: the flight-path angle starts at 0 and builds to ~9° over the next few hundred metres.
-    //  3. Pitch attitude follows the flight-path angle plus angle of attack (~5.5° at climb speed).
-    //  4. The climb gradient eases off as the aircraft accelerates, then levels out smoothly at cruise.
-    // Altitude is the integral of the gradient, so the path and aircraft attitude stay aligned.
-    const S = Math.max(1000, dD - dLift);   // ground distance available for the climb
-    const G0 = 0.158;                       // tan(9°)
-    const SR = 300;                         // metres to establish the climb angle after lift-off
-    const SU = S * 0.55;                    // where the climb starts to ease toward level flight
+    // ── Cruise altitude from route length (schematic, visually modest) ──
+    // Short hops stay lower; long-haul still looks "high" without floating into space.
+    const routeKm = pathEnd / 1000;
+    let cruiseAltM = clamp(1100 + routeKm * 0.55, 1400, 4200); // may be lowered below if the climb distance cannot reach it
+
+    // Climb / descent distances along the path. Always keep TOC < TOD < touchdown.
+    const airborne = Math.max(2000, dTouch - dLift);
+    let climbDist = clamp(airborne * 0.24, 5000, Math.min(100000, airborne * 0.36));
+    let descentDist = clamp(airborne * 0.22, 6000, Math.min(120000, airborne * 0.34));
+    if (climbDist + descentDist > airborne * 0.9) {
+      const scale = (airborne * 0.9) / (climbDist + descentDist);
+      climbDist *= scale;
+      descentDist *= scale;
+    }
+    const dToc = dLift + climbDist;                    // top of climb
+    const dTod = Math.max(dToc + 500, dTouch - descentDist); // top of descent
+    const dFaf = Math.max(dTod + 400, dTouch - Math.min(finalLen * 0.85, (dTouch - dTod) * 0.55));
+
+    // ── Continuous altitude, pitch, flight-path angle ───────────────────
+    // Built from energy-aware phases with C¹ blends (smoothstep) so height and
+    // pitch never kink — that also keeps the contrail free of cliffs.
+    const alt = [];
+    const altM = [];
+    const pitch = [];
+    const fpa = []; // flight-path angle (deg), for pitch = FPA + AoA
+
+    // ── Take-off physics ────────────────────────────────────────────────
+    //  1. Ground roll, then rotation at V_R: pitch rises smoothly to ~10° with the wheels still on the runway.
+    //  2. Lift-off: the flight-path angle (γ) is 0 at the wheels-off moment and builds over ~600 m, so the plane starts
+    //     to climb at once, not after a long level stretch with the nose up.
+    //  3. Pitch attitude θ = γ + angle of attack (α). α is highest at lift-off (low speed) and bleeds off as the plane
+    //     accelerates, so θ stays continuous with the rotation and goes up only moderately (~13°) while γ builds.
+    //  4. The climb gradient is a fast initial climb that decays to a gentle one, then rounds out to level at TOC.
+    // Altitude is the integral of the gradient, so height, path angle and pitch always agree.
+    const LOF_PITCH = 10;                    // deg, attitude at lift-off (= α, because γ is 0 there)
+    const AOA_CLIMB = 5;                     // deg, α once the plane has accelerated to climb speed
+    const AOA_CRUISE = 1.5;                  // deg, α (= pitch) in level cruise
+    const SR = 600;                          // m to establish the climb angle after lift-off
     const STEP = 25;
-    const baseGradient = x => G0 * smoothstep(x / SR) * (1 - smoothstep((x - SU) / Math.max(1, S - SU)));
-    let integral = 0;
-    for (let x = STEP / 2; x < S; x += STEP) integral += baseGradient(x) * STEP;
-    // Cruise level follows from the available distance, so short routes naturally cruise lower.
-    const gradientScale = integral > 11000 ? 11000 / integral : integral < 2500 ? Math.min(1.2, 2500 / integral) : 1;
-    const gradient = x => baseGradient(x) * gradientScale;
+    const S = Math.max(1000, climbDist);
+    const ramp = x => smoothstep(x / SR);
+    const fastClimb = x => ramp(x) * Math.exp(-x / 1500);          // strong, short-lived initial climb
+    const longClimb = x => ramp(x) * (1 - smoothstep(x / S));      // gentle sustained climb that rounds out at TOC
+    let I1 = 0;
+    let I2 = 0;
+    for (let x = STEP / 2; x < S; x += STEP) { I1 += fastClimb(x) * STEP; I2 += longClimb(x) * STEP; }
+    let g1 = Math.tan(6.5 * Math.PI / 180);
+    if (g1 * I1 > cruiseAltM * 0.6) g1 = cruiseAltM * 0.6 / I1;
+    let g2 = Math.max(0, (cruiseAltM - g1 * I1) / I2);
+    g2 = Math.min(g2, Math.max(0, Math.tan(10.5 * Math.PI / 180) - g1)); // never steeper than ~10.5°; cruise level drops if needed
+    const gradient = x => g1 * fastClimb(x) + g2 * longClimb(x);
     const climbTable = [0];
     for (let x = STEP; x <= S + STEP; x += STEP) climbTable.push(climbTable[climbTable.length - 1] + gradient(x - STEP / 2) * STEP);
-    const cruiseAltM = climbTable[Math.min(climbTable.length - 1, Math.round(S / STEP))];
-    const climbAlt = x => {
+    cruiseAltM = climbTable[Math.min(climbTable.length - 1, Math.round(S / STEP))];
+    const climbAltAt = (x) => {
       const i = clamp(x / STEP, 0, climbTable.length - 1);
       const lo = Math.floor(i);
       return lerp(climbTable[lo], climbTable[Math.min(lo + 1, climbTable.length - 1)], i - lo);
     };
-    const alt = [];     // 0..1 fraction of cruise level (drives trail, bank, etc.)
-    const altM = [];    // metres above the ground
-    const pitch = [];
-    cum.forEach(dist => {
+
+    const descentAltAt = (x) => {
+      // x = 0 at TOD, 1 at touchdown. ~3° glide with a late flare.
+      const u = clamp(x, 0, 1);
+      const glide = 1 - u; // linear height share for constant FPA
+      // Flare in the last ~8% of the descent distance: sink rate → 0.
+      const flare = smoothstep((u - 0.88) / 0.12);
+      const h = cruiseAltM * Math.pow(Math.max(0, glide), 1.05);
+      return h * (1 - flare * 0.92);
+    };
+
+    cum.forEach((dist, i) => {
       let h = 0;
-      let p = 0;
+      let pathAngle = 0;
+      let attitude = 0;
+
       if (dist < dLift) {
-        p = dist > dRotate ? 10 * smoothstep((dist - dRotate) / (dLift - dRotate)) : 0;
-      } else if (dist < dD) {
+        // Ground roll + rotation: pitch rises to the lift-off attitude while the wheels stay on the runway.
+        const rot = dist > dRotate ? smoothstep((dist - dRotate) / Math.max(1, dLift - dRotate)) : 0;
+        attitude = LOF_PITCH * rot;
+        pathAngle = 0;
+        h = 0;
+      } else if (dist < dToc) {
         const x = dist - dLift;
-        h = Math.min(cruiseAltM, climbAlt(x));
-        const gammaDeg = Math.atan(gradient(x)) * 180 / Math.PI;
-        const aoaDeg = lerp(5.5, 0, smoothstep(x / S));
-        p = lerp(10, gammaDeg + aoaDeg, smoothstep(x / 600));
-      } else if (dist <= dE) {
+        h = Math.min(cruiseAltM, climbAltAt(x));
+        pathAngle = Math.atan(gradient(x)) * 180 / Math.PI;
+        // α: highest at lift-off, down to climb value as the plane accelerates, then toward the cruise value.
+        const aoa = lerp(lerp(LOF_PITCH, AOA_CLIMB, smoothstep(x / SR)), AOA_CRUISE, smoothstep(x / S));
+        attitude = pathAngle + aoa;   // θ = γ + α; at x = 0 this equals the rotation pitch exactly
+      } else if (dist <= dTod) {
         h = cruiseAltM;
-        p = 0;
+        pathAngle = 0;
+        attitude = AOA_CRUISE; // level flight: pitch = α
       } else if (dist < dTouch) {
-        const t = (dist - dE) / Math.max(1, dTouch - dE);
-        h = cruiseAltM * Math.pow(1 - t, 1.25);
-        p = t < 0.88 ? -2.5 * Math.sin(Math.PI * Math.min(1, t / 0.88)) : lerp(0, 4, smoothstep((t - 0.88) / 0.12));
+        const u = (dist - dTod) / Math.max(1, dTouch - dTod);
+        const u1 = Math.max(0, u - 0.01);
+        const u2 = Math.min(1, u + 0.01);
+        h = Math.max(0, descentAltAt(u));
+        const dh = descentAltAt(u2) - descentAltAt(u1);
+        const ds = (u2 - u1) * Math.max(1, dTouch - dTod);
+        pathAngle = Math.atan2(dh, Math.max(1, ds)) * 180 / Math.PI;
+        if (u < 0.88) {
+          attitude = pathAngle + 1.5; // approach attitude
+        } else {
+          // Flare: raise the nose while path angle goes to ~0.
+          const flareT = smoothstep((u - 0.88) / 0.12);
+          attitude = lerp(pathAngle + 1.5, 4.5, flareT);
+        }
+        // Ease out of the cruise attitude instead of stepping to the descent attitude at the top of descent.
+        attitude = lerp(AOA_CRUISE, attitude, smoothstep(u / 0.03));
       } else {
-        p = 4 * (1 - smoothstep((dist - dTouch) / 300));
+        // Rollout: lower the nose, stay on the ground.
+        const u = (dist - dTouch) / Math.max(1, pathEnd - dTouch);
+        attitude = 4.5 * (1 - smoothstep(u / 0.25));
+        pathAngle = 0;
+        h = 0;
       }
-      altM.push(h);
-      alt.push(h / cruiseAltM);
-      pitch.push(p);
+
+      altM.push(Math.max(0, h));
+      alt.push(cruiseAltM > 0 ? Math.max(0, h) / cruiseAltM : 0);
+      pitch.push(attitude);
+      fpa.push(pathAngle);
     });
 
-    // Bank angle follows how quickly the heading changes, smoothed so turns look gentle.
-    let bank = head.map((h, i) => {
-      const lo = Math.max(0, i - 2);
-      const hi = Math.min(head.length - 1, i + 2);
-      const km = Math.max(0.05, (cum[hi] - cum[lo]) / 1000);
-      return clamp(angleDiff(head[lo], head[hi]) / km * 9, -25, 25) * smoothstep(alt[i] / 0.1);
+    // ── Bank from turn rate (coordinated turn approximation) ────────────
+    // φ ≈ atan(v²/(g·R)) but we only have heading change vs distance; use
+    // dψ/ds scaled and smoothed, gated by being airborne.
+    let bank = head.map((hdg, i) => {
+      const lo = Math.max(0, i - 3);
+      const hi = Math.min(head.length - 1, i + 3);
+      const ds = Math.max(50, cum[hi] - cum[lo]);
+      const dPsi = angleDiff(head[lo], head[hi]); // deg
+      // Empirical: ~15–25° in a standard rate-ish en-route turn at our sample density.
+      const raw = clamp(dPsi / (ds / 1000) * 7.5, -28, 28);
+      return raw * smoothstep(alt[i] / 0.08);
     });
-    for (let pass = 0; pass < 3; pass += 1) {
+    for (let pass = 0; pass < 4; pass += 1) {
       bank = bank.map((value, i) => {
-        let sum = 0;
-        let count = 0;
-        for (let j = Math.max(0, i - 2); j <= Math.min(bank.length - 1, i + 2); j += 1) { sum += bank[j]; count += 1; }
+        let sum = 0, count = 0;
+        for (let j = Math.max(0, i - 2); j <= Math.min(bank.length - 1, i + 2); j += 1) {
+          sum += bank[j];
+          count += 1;
+        }
         return sum / count;
       });
     }
 
-    // Time split. The take-off gets a short, punchy slice: its length is solved so the
-    // plane finishes the climb at twice its cruise speed, then eases down into cruise
-    // during the first part of the cruise window (see distanceAt). Landing keeps its own
-    // slice, and the cruise speed follows from the time that is left, so the plane always
-    // arrives exactly when the timer ends.
-    // Take-off and landing get short, punchy slices; cruise gets the rest. Caps stay modest so a
-    // multi-hour session still spends most of its time moving across the route, not parked on a runway zoom.
-    const t3 = clamp(clamp(focusSeconds * 0.11, 150, 420) / focusSeconds, 0.001, 0.22) * focusSeconds;
-    const dCruise = Math.max(1, dE - dD);
-    const t1 = clamp((1.6 * dD * (focusSeconds - t3)) / (2 * dCruise + 1.6 * dD), 20, focusSeconds * 0.18);
-    const w1 = t1 / focusSeconds;
-    const w3 = t3 / focusSeconds;
-    const cruiseSeconds = Math.max(1, focusSeconds - t1 - t3);
-    const s0 = clamp((1.6 * dD / t1) / (dCruise / cruiseSeconds), 1, 2);
-    return { pts, cum, head, alt, altM, cruiseAltM, pitch, bank, dLift, dD, dE, dTouch, w1, w3, s0, end: cum[cum.length - 1], depRunway: dep.name, arrRunway: arr.name };
+    // ── Time model: continuous ground-speed schedule ────────────────────
+    // Relative speeds (dimensionless). Integrated so ∫v dt covers the path in focusSeconds.
+    // Take-off accelerates, climb is slower than cruise, cruise is steady, descent slows,
+    // approach is slowest airborne, rollout decelerates to a stop.
+    const V = {
+      rotate: 0.22,
+      lift: 0.32,
+      climb: 0.62,
+      cruise: 1.0,
+      descent: 0.72,
+      approach: 0.42,
+      touch: 0.28,
+      stop: 0.02
+    };
+
+    const speedAtDist = (s) => {
+      if (s <= dRotate) {
+        const u = s / Math.max(1, dRotate);
+        return V.rotate * (u * u); // accelerate from brakes-release
+      }
+      if (s <= dLift) {
+        const u = (s - dRotate) / Math.max(1, dLift - dRotate);
+        return lerp(V.rotate, V.lift, u);
+      }
+      if (s <= dToc) {
+        const u = (s - dLift) / Math.max(1, dToc - dLift);
+        // Accelerate toward climb speed, then toward cruise as we near TOC.
+        return lerp(V.lift, lerp(V.climb, V.cruise, smoothstep(u)), smoothstep(u));
+      }
+      if (s <= dTod) return V.cruise;
+      if (s <= dFaf) {
+        const u = (s - dTod) / Math.max(1, dFaf - dTod);
+        return lerp(V.cruise, V.descent, smoothstep(u));
+      }
+      if (s <= dTouch) {
+        const u = (s - dFaf) / Math.max(1, dTouch - dFaf);
+        return lerp(V.descent, V.approach, smoothstep(u));
+      }
+      {
+        const u = (s - dTouch) / Math.max(1, pathEnd - dTouch);
+        return lerp(V.touch, V.stop, smoothstep(u));
+      }
+    };
+
+    // Integrate ds/v to get time fractions for each phase (then scale to focusSeconds).
+    const Nint = 400;
+    const timeCum = [0];
+    let tAcc = 0;
+    for (let i = 1; i <= Nint; i += 1) {
+      const s0 = pathEnd * ((i - 1) / Nint);
+      const s1 = pathEnd * (i / Nint);
+      const v = Math.max(0.04, 0.5 * (speedAtDist(s0) + speedAtDist(s1)));
+      tAcc += (s1 - s0) / v;
+      timeCum.push(tAcc);
+    }
+    const totalTimeUnits = Math.max(1e-6, tAcc);
+
+    // Phase weights as fractions of the session (from the speed model).
+    const timeAt = (s) => {
+      const u = clamp(s / pathEnd, 0, 1) * Nint;
+      const lo = Math.floor(u);
+      const hi = Math.min(Nint, lo + 1);
+      const t = u - lo;
+      return ((timeCum[lo] * (1 - t) + timeCum[hi] * t) / totalTimeUnits);
+    };
+
+    const w1 = clamp(timeAt(dToc), 0.04, 0.22);           // release → TOC
+    const w3 = clamp(1 - timeAt(dTod), 0.06, 0.22);        // TOD → stop
+    // Cruise gets whatever remains; s0 kept for mild post-climb speed ease in distanceAt.
+    const s0 = 1.15;
+
+    // Legacy names used elsewhere: dD ≈ TOC side of en-route, dE ≈ TOD side.
+    return {
+      pts, cum, head, alt, altM, cruiseAltM, pitch, bank, fpa,
+      dLift, dRotate, dToc, dTod, dFaf, dTouch,
+      dD: dToc, dE: dTod,
+      w1, w3, s0,
+      end: pathEnd,
+      speedAtDist, timeAt, totalTimeUnits, timeCum, Nint,
+      depRunway: dep.name, arrRunway: arr.name
+    };
   }
 
-  // Maps timer progress (0..1) to a distance along the flight: accelerate hard on
-  // take-off, ease from take-off speed into a constant cruise speed that is fitted to
-  // the time that is left, then decelerate on landing.
+  // Maps timer progress (0..1) → distance along the path using the integrated speed schedule.
+  // Guarantees: s(0)=0, s(1)=end, continuous v, realistic accel/decel through each phase.
   function distanceAt(fraction) {
     const f = clamp(fraction, 0, 1);
-    if (f <= flightPath.w1) return flightPath.dD * Math.pow(f / flightPath.w1, 1.6);
-    if (f >= 1 - flightPath.w3) {
-      const u = clamp((f - (1 - flightPath.w3)) / flightPath.w3, 0, 1);
-      return flightPath.dE + (flightPath.end - flightPath.dE) * (1 - Math.pow(1 - u, 1.6));
+    const fp = flightPath;
+    if (!fp || !fp.end) return 0;
+
+    // Invert timeAt(s) ≈ f by binary search on the precomputed integral.
+    if (fp.timeCum && fp.Nint) {
+      const target = f * fp.totalTimeUnits;
+      let lo = 0;
+      let hi = fp.Nint;
+      while (hi - lo > 1) {
+        const mid = (lo + hi) >> 1;
+        if (fp.timeCum[mid] < target) lo = mid; else hi = mid;
+      }
+      const t0 = fp.timeCum[lo];
+      const t1 = fp.timeCum[hi];
+      const u = (target - t0) / Math.max(1e-9, t1 - t0);
+      return fp.end * ((lo + clamp(u, 0, 1)) / fp.Nint);
     }
-    const g = (f - flightPath.w1) / (1 - flightPath.w1 - flightPath.w3);
-    return flightPath.dD + (flightPath.dE - flightPath.dD) * (g + (flightPath.s0 - 1) * g * (1 - g));
+
+    // Fallback if the integral table is missing.
+    if (f <= fp.w1) return (fp.dD || fp.dToc || 0) * Math.pow(f / Math.max(1e-6, fp.w1), 1.5);
+    if (f >= 1 - fp.w3) {
+      const u = (f - (1 - fp.w3)) / Math.max(1e-6, fp.w3);
+      const dStart = fp.dE || fp.dTod || fp.end * 0.8;
+      return dStart + (fp.end - dStart) * (1 - Math.pow(1 - u, 1.5));
+    }
+    const g = (f - fp.w1) / Math.max(1e-6, 1 - fp.w1 - fp.w3);
+    const d0 = fp.dD || fp.dToc || 0;
+    const d1 = fp.dE || fp.dTod || fp.end;
+    return d0 + (d1 - d0) * g;
   }
+
   function stateAtDistance(distance) {
     const { pts, cum, head, alt, altM, pitch, bank } = flightPath;
     const dist = clamp(distance, 0, flightPath.end);
@@ -419,6 +626,7 @@
       index: lo
     };
   }
+
   // Exact progress, even between the timer's one-second ticks.
   function liveFraction(wallClock = Date.now()) {
     if (interval && mode === 'focus') {
@@ -431,7 +639,7 @@
     const pct = Math.round(fraction * 100);
     if (pct === lastPct) return;
     lastPct = pct;
-    routeProgressLabel.textContent = `${pct}% along route`;
+    routeProgressLabel.textContent = _t('session.progress', { pct });
     onProgress(pct);
   }
   function updateMap(fraction) {
@@ -470,10 +678,16 @@
     const now = new Date();
     currentTime.textContent = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
     const running = Boolean(interval);
-    playText.textContent = running ? 'Pause' : remainingSeconds < totalSeconds ? 'Resume' : 'Start';
+    renderPlayText();
     playIcon.innerHTML = running
       ? '<rect x="6" y="4" width="4" height="16"></rect><rect x="14" y="4" width="4" height="16"></rect>'
       : '<polygon points="6 4 20 12 6 20 6 4"></polygon>';
+  }
+  function renderPlayText() {
+    playText.textContent = interval ? _t('session.pause') : remainingSeconds < totalSeconds ? _t('session.resume') : _t('session.start');
+  }
+  function renderModeText() {
+    modeText.textContent = mode === 'focus' ? _t('session.focus') : mode === 'shortBreak' ? _t('session.shortBreak') : _t('session.longBreak');
   }
   function phaseDuration() {
     return mode === 'focus' ? focusMin * 60 : (mode === 'longBreak' ? longBreakMin : shortBreakMin) * 60;
@@ -481,7 +695,7 @@
   function setMode(nextMode) {
     mode = nextMode;
     document.body.classList.toggle('mode-break', mode !== 'focus');
-    modeText.textContent = mode === 'focus' ? 'Focus' : mode === 'shortBreak' ? 'Short break' : 'Long break';
+    renderModeText();
     modeIcon.innerHTML = mode === 'focus'
       ? '<path d="M12 2v4"></path><path d="M12 18v4"></path><path d="m4.93 4.93 2.83 2.83"></path><path d="m16.24 16.24 2.83 2.83"></path><path d="M2 12h4"></path><path d="M18 12h4"></path><path d="m4.93 19.07-2.83 2.83"></path><path d="m16.24 7.76 2.83-2.83"></path>'
       : '<path d="M10 2v2"></path><path d="M14 2v2"></path><path d="M12 14v-4"></path><path d="m12 14 3 2"></path><circle cx="12" cy="14" r="8"></circle>';
@@ -499,18 +713,18 @@
         if (breakValue === 'off') {
           setMode('focus');
           focusElapsed = focusSeconds;
-          status.textContent = 'Study session complete. The simulated route has reached its destination.';
+          setStatus('session.status.complete');
         } else {
           setMode(completedFocusSessions % cycleLength === 0 ? 'longBreak' : 'shortBreak');
-          status.textContent = 'Focus block complete. Take a break before the next one.';
+          setStatus('session.status.focusDone');
         }
       } else {
         setMode('focus');
         if (focusElapsed >= focusSeconds) {
           focusElapsed = 0;
-          status.textContent = 'Study session complete. The simulated route has reached its destination.';
+          setStatus('session.status.complete');
         } else {
-          status.textContent = 'Break complete. Start the next focus block when you are ready.';
+          setStatus('session.status.breakDone');
         }
       }
       setClock();
@@ -747,7 +961,8 @@
         // icon on an ever bigger map), so you really zoom in on the plane. Computed live from the map's zoom so it is
         // smooth during the gesture itself.
         const zoomBoost = planeZoomBoost(map.getZoom(), planeState);
-        const spanMeters = Math.max(PLANE_REAL_SPAN_M, PLANE_PIXEL_SPAN * zoomBoost * metersPerPixel);
+        const basePx = planePixelSpan(scheduledZoom(planeState));
+        const spanMeters = Math.max(PLANE_REAL_SPAN_M, basePx * zoomBoost * metersPerPixel);
         const scale = position.meterInMercatorCoordinateUnits() * spanMeters / PLANE_MODEL_SPAN;
         const heightNow = heightUnits(altM, alt, metersPerPixel, spanMeters / PLANE_MODEL_SPAN);
         const flip = new THREE.Vector3(scale, -scale, scale);
@@ -831,7 +1046,7 @@
         // lock-step with the plane and camera.
         const metersPerUnit = spanMeters / PLANE_MODEL_SPAN;
         const headDistance = planeState.dist - TRAIL_START * metersPerUnit;
-        const trailLength = Math.max(1, TRAIL_PX * zoomBoost * metersPerPixel);
+        const trailLength = Math.max(1, TRAIL_PX * (basePx / PLANE_PIXEL_SPAN) * zoomBoost * metersPerPixel);
         const n = TRAIL_SAMPLES;
         const px = new Float64Array(n);
         const py = new Float64Array(n);
@@ -896,32 +1111,37 @@
     return pin;
   }
 
-  function showMapProblem(message) {
+  function showMapProblem(key) {
     fallback.hidden = false;
-    fallback.textContent = message;
+    setFallback(key);
   }
 
   // ── Camera, lines and animation loop ─────────────────────────────────
-  // Smooth the map center and zoom continuously so camera updates do not snap to each frame.
-  const FOLLOW_TAU = 0.12;
+  // Follow easing: one shared time constant for centre AND zoom (the old version used two,
+  // so the zoom chased the centre and the camera oscillated). After a short ease the camera
+  // locks rigidly onto the plane, so the motion is exactly as smooth as the plane's own path.
+  const FOLLOW_EASE = 1.1;    // seconds of gentle easing after the camera mode changes
+  const FOLLOW_TAU = 0.28;    // smoothing constant while easing
   function setFollowing(on) {
     following = on;
+    lockTime = 0;
     applyZoomAnchor();
     if (!cameraToggle) return;
     cameraToggle.setAttribute('aria-pressed', String(on));
-    cameraToggle.querySelector('span').textContent = on ? 'Following plane' : 'Follow plane';
+    cameraToggle.querySelector('span').textContent = on ? _t('session.following') : _t('session.follow');
   }
 
   // Height of the plane above its shadow, in model units. Near the ground this is the real height in metres, so a take-off
   // climb looks like a take-off climb at any zoom; it is soft-capped in pixels so a steep climb never lifts the plane out of
   // the frame, and never lower than the schematic cruise height (so cruise looks as before).
   function heightUnits(altM, alt01, metersPerPixel, unitMeters) {
-    const pxPerUnit = unitMeters / metersPerPixel;
-    const realPx = altM / metersPerPixel;
-    const KNEE = 220;
-    const CAP = 360;
-    const px = realPx <= KNEE ? realPx : KNEE + (CAP - KNEE) * (1 - Math.exp(-(realPx - KNEE) / (CAP - KNEE)));
-    return Math.max(px / pxPerUnit, alt01 * CRUISE_HEIGHT);
+    // Continuous schematic height from ground to cruise — same curve for the plane and the contrail,
+    // so the climb→cruise transition never forms a visual cliff.
+    const t = clamp(alt01, 0, 1);
+    const eased = t * t * (3 - 2 * t);
+    // A little real lift near the runway so take-off still reads at close zoom
+    const groundBoost = Math.min(Math.max(0, altM) / Math.max(unitMeters, 1), CRUISE_HEIGHT * 0.45) * (1 - eased);
+    return groundBoost + CRUISE_HEIGHT * eased;
   }
 
   // How much bigger than its normal on-screen size the plane is drawn: 1 at the automatic zoom, doubling per zoom level
@@ -930,17 +1150,49 @@
     return Math.pow(2, Math.max(0, zoom - scheduledZoom(state)));
   }
 
+  // On-screen wingspan for the automatic zoom. Previously a constant 64 px at every zoom, so while the camera pulled back
+  // from the runway (zoom 16) to cruise the plane stayed the same size on a map that shrank ~250x, and it looked as if it
+  // grew. Now it is full size at runway zoom and shrinks smoothly with the zoom-out, to a smaller icon size in cruise.
+  function planePixelSpan(zoom) {
+    const u = smoothstep((zoom - cruiseZoom) / Math.max(0.01, RUNWAY_ZOOM - cruiseZoom));
+    return lerp(CRUISE_PIXEL_SPAN, PLANE_PIXEL_SPAN, u);
+  }
+
   // Zoom for the current stage of the flight: close on the runway, wider in the climb, widest at cruise.
   function scheduledZoom(state) {
-    const { dLift, dD, dE, dTouch } = flightPath;
-    const climbEnd = dD + 15000;
-    const descentStart = dE - 15000;
+    const dLift = flightPath.dLift;
+    const dToc = flightPath.dToc ?? flightPath.dD;
+    const dTod = flightPath.dTod ?? flightPath.dE;
+    const dTouch = flightPath.dTouch;
+    const end = flightPath.end;
     const d = state.dist;
+    // Runway-tight on the ground, ease out through the climb, steady in cruise, tighten again on approach.
     if (d <= dLift) return RUNWAY_ZOOM;
-    if (d < climbEnd) return lerp(RUNWAY_ZOOM, cruiseZoom, smoothstep((d - dLift) / (climbEnd - dLift)));
-    if (d <= descentStart) return cruiseZoom;
-    if (d < dTouch) return lerp(cruiseZoom, RUNWAY_ZOOM, smoothstep((d - descentStart) / (dTouch - descentStart)));
+    if (d < dToc) return lerp(RUNWAY_ZOOM, cruiseZoom, smoothstep((d - dLift) / Math.max(1, dToc - dLift)));
+    if (d <= dTod) return cruiseZoom;
+    if (d < dTouch) return lerp(cruiseZoom, RUNWAY_ZOOM, smoothstep((d - dTod) / Math.max(1, dTouch - dTod)));
     return RUNWAY_ZOOM;
+  }
+
+  // Map pitch tracks altitude so the camera sits at the same level as the plane:
+  // moderate on the runway, rising through the climb, steady beside the aircraft in cruise,
+  // then easing back down on descent and landing.
+  function scheduledPitch(state) {
+    const immersive = !!document.querySelector('.study-session-layout.is-immersive');
+    const low = MAP_PITCH;
+    const high = immersive ? IMMERSIVE_PITCH : CRUISE_PITCH;
+    const altT = clamp(state?.alt ?? 0, 0, 1);
+    const eased = altT * altT * (3 - 2 * altT);
+    const d = state?.dist ?? 0;
+    const dLift = flightPath?.dLift ?? 0;
+    const dTouch = flightPath?.dTouch ?? Infinity;
+    if (d <= dLift || d >= dTouch) {
+      const groundBlend = d >= dTouch
+        ? smoothstep((d - dTouch) / Math.max(1, (flightPath?.end ?? dTouch) - dTouch))
+        : 0;
+      return lerp(lerp(low, high, eased), low, groundBlend);
+    }
+    return lerp(low, high, eased);
   }
 
   // The camera is only ever driven while it is following a plane in flight. Calling map.jumpTo() cancels every
@@ -950,33 +1202,39 @@
 
   // Keeps the plane in the middle of the map. While the user is dragging or zooming we leave the camera alone.
   function followCamera(fraction, state, dt) {
+    lockTime += dt;
     if (!fitCam || !state) return;
     if (userGesture || pointerHeld || performance.now() < inputUntil) { desiredPitch = null; return; }
     if (cameraIsFree(fraction)) return;
     const current = map.getCenter();
-    // The plane flies above the ground, so with the map tilted it looks shifted up the screen.
-    // Aim a little ahead to cancel that. The shift is computed from the TARGET zoom, not the
-    // camera's current zoom, so the correction never chases the camera (that feedback loop is
-    // what made the follow jitter before).
+    // Target zoom and pitch from the flight state so the camera rides at the plane's level.
     const zoom = clamp(scheduledZoom(state) + userZoomOffset, 1, 18);
+    let targetPitch = scheduledPitch(state);
+    if (desiredPitch !== null) {
+      // Immersive enter/exit still wins briefly, then altitude tracking takes over again.
+      targetPitch = desiredPitch;
+      if (Math.abs(map.getPitch() - desiredPitch) < 0.08) desiredPitch = null;
+    }
     const metersPerPixel = 78271.51696402048 * Math.cos(rad(state.lat)) / Math.pow(2, zoom);
-    const unitMeters = Math.max(PLANE_REAL_SPAN_M, PLANE_PIXEL_SPAN * planeZoomBoost(zoom, state) * metersPerPixel) / PLANE_MODEL_SPAN;
+    const unitMeters = Math.max(PLANE_REAL_SPAN_M, planePixelSpan(scheduledZoom(state)) * planeZoomBoost(zoom, state) * metersPerPixel) / PLANE_MODEL_SPAN;
     const height = (GROUND_OFFSET + heightUnits(state.altM, state.alt, metersPerPixel, unitMeters)) * unitMeters;
-    // Cap the pitch used for the parallax shift so steep immersive tilt doesn't over-correct and fight the plane.
-    const shift = height * Math.tan(rad(Math.min(map.getPitch(), 52))) * 0.82;
+    // Parallax from the target pitch (not the current one) so height and tilt stay coherent.
+    const shift = height * Math.tan(rad(Math.min(targetPitch, 55))) * 0.75;
     const bearing = rad(map.getBearing());
     const lat = state.lat + deg(shift * Math.cos(bearing) / EARTH_M);
     let lng = state.lng + deg(shift * Math.sin(bearing) / (EARTH_M * Math.cos(rad(state.lat))));
-    lng += 360 * Math.round((current.lng - lng) / 360); // stay in the world copy the camera is in
-    const options = { center: [lng, lat], zoom };
-    // Tilt changes (entering/leaving fullscreen) are folded into the same jumpTo, because a separate easeTo would be cancelled by it.
-    if (desiredPitch !== null) {
-      const pitch = map.getPitch();
-      if (Math.abs(pitch - desiredPitch) < 0.05) { options.pitch = desiredPitch; desiredPitch = null; }
-      else options.pitch = lerp(pitch, desiredPitch, 1 - Math.exp(-dt / 0.5));
+    lng += 360 * Math.round((current.lng - lng) / 360);
+    const options = { center: [lng, lat], zoom, pitch: targetPitch };
+    if (lockTime >= FOLLOW_EASE) {
+      map.jumpTo(options);
+      return;
     }
     const a = 1 - Math.exp(-dt / FOLLOW_TAU);
-    map.jumpTo({ ...options, center: [lerp(current.lng, lng, a), lerp(current.lat, lat, a)], zoom: lerp(map.getZoom(), zoom, a) });
+    map.jumpTo({
+      center: [lerp(current.lng, lng, a), lerp(current.lat, lat, a)],
+      zoom: lerp(map.getZoom(), zoom, a),
+      pitch: lerp(map.getPitch(), targetPitch, a)
+    });
   }
 
   // The white "flown" line is split in two so that updating it never re-tiles a big line: the body (everything up to the
@@ -1004,7 +1262,7 @@
   const tilesSeen = new Set();
   let tileQueue = [];
   let tilesInflight = 0;
-  const TILE_CONCURRENCY = 4;
+  const TILE_CONCURRENCY = 6;
   const tileXY = (lng, lat, z) => {
     const n = 2 ** z;
     const x = Math.floor((lng + 180) / 360 * n);
@@ -1043,23 +1301,22 @@
   }
   let lastLookahead = -1e9;
   function prefetchAhead(fraction, now) {
-    if (now - lastLookahead < 750) return;
+    if (now - lastLookahead < 500) return;
     lastLookahead = now;
     const seconds = Math.max(1, focusSeconds);
-    for (const ahead of [0, 3, 7, 12]) {
+    for (const ahead of [0, 2, 4, 7, 11, 16, 24]) {
       const f = clamp(fraction + ahead / seconds, 0, 1);
       const st = stateAtDistance(distanceAt(f));
       const z = Math.floor(scheduledZoom(st) + userZoomOffset);
-      const ring = ahead === 0 ? 2 : 1;
-      queueTilesAround(st.lng, st.lat, z, ring, ahead);          // what the viewport will show
-      queueTilesAround(st.lng, st.lat, z - 1, ring, ahead + 0.3); // far field of a tilted view and zoom-out fallback
-      queueTilesAround(st.lng, st.lat, z - 2, 0, ahead + 0.6);
+      queueTilesAround(st.lng, st.lat, z, 2, ahead);          // what the viewport will show
+      queueTilesAround(st.lng, st.lat, z - 1, 2, ahead + 0.3); // far field of a tilted view and zoom-out fallback
+      queueTilesAround(st.lng, st.lat, z - 2, 1, ahead + 0.6);
     }
   }
   // Coarse tiles for the whole route, so there is always something to show under any gap.
   function prefetchRoute() {
     const { pts } = flightPath;
-    const step = Math.max(1, Math.floor(pts.length / 48));
+    const step = Math.max(1, Math.floor(pts.length / 80));
     for (let i = 0; i < pts.length; i += step) {
       queueTilesAround(pts[i].lng, pts[i].lat, 5, 1, 50);
       queueTilesAround(pts[i].lng, pts[i].lat, 7, 1, 60);
@@ -1108,7 +1365,7 @@
   async function initMap() {
     try {
       if (!MAPTILER_KEY || MAPTILER_KEY === 'YOUR_MAPTILER_KEY') {
-        showMapProblem('Add your MapTiler API key in results.js to show the satellite map. Your study timer is still ready.');
+        showMapProblem('session.mapKeyMissing');
         return;
       }
       mapLibs = await (window.StudyQMapReady || new Promise((resolve, reject) => {
@@ -1177,7 +1434,7 @@
 
       map.on('error', event => {
         const status = event?.error?.status;
-        if (status === 401 || status === 403) showMapProblem('MapTiler rejected the API key. Check the key and its allowed domains.');
+        if (status === 401 || status === 403) showMapProblem('session.mapKeyRejected');
       });
       // Panning releases the camera; zooming just adds to the automatic zoom; tilt and rotate are always yours.
       // Raise the "hands off" flag as soon as the pointer goes down (not only once the map starts moving), because
@@ -1199,6 +1456,7 @@
           setFollowing(false);
         } else if (following && planeState && fitCam && !(liveFraction() <= 0 && !interval)) {
           userZoomOffset = clamp(map.getZoom() - scheduledZoom(planeState), -6, 5);
+          lockTime = 0;
         }
       });
 
@@ -1262,17 +1520,30 @@
       if (cameraToggle) cameraToggle.addEventListener('click', () => setFollowing(!following));
     } catch (error) {
       console.error('[StudyQ Airways] Map could not initialize:', error);
-      showMapProblem('The interactive map is unavailable in this browser. Your study timer is still ready.');
+      showMapProblem('session.mapUnavailable');
     }
   }
 
   const backParams = new URLSearchParams({ origin: origin?.code || '', destination: destination?.code || '', duration: duration?.[0] || '60' });
   if (breakValue !== '5') backParams.set('breaks', breakValue);
   backLink.href = `../?${backParams}`;
-  document.getElementById('origin-city').textContent = origin?.city || '';
   document.getElementById('origin-code').textContent = origin?.code || '—';
-  document.getElementById('destination-city').textContent = destination?.city || '';
   document.getElementById('destination-code').textContent = destination?.code || '—';
+  // Everything that is set from script and depends on the language is re-rendered here, at start-up and on every switch.
+  function renderLanguage() {
+    document.getElementById('origin-city').textContent = origin ? data.cityName(origin) : '';
+    document.getElementById('destination-city').textContent = destination ? data.cityName(destination) : '';
+    if (invalidRoute) document.getElementById('session-title').textContent = _t('session.chooseTitle');
+    status.textContent = statusKey ? _t(statusKey) : '';
+    fallback.textContent = _t(fallbackKey);
+    renderPlayText();
+    renderModeText();
+    lastPct = -1;
+    setProgressLabel(currentFraction);
+    if (cameraToggle) cameraToggle.querySelector('span').textContent = following ? _t('session.following') : _t('session.follow');
+  }
+  window.addEventListener('studyq-language', renderLanguage);
+  renderLanguage();
   // Country flags must match this flight, never a previous one still on documentElement.
   if (origin?.code) document.documentElement.dataset.from = origin.code;
   else document.documentElement.removeAttribute('data-from');
@@ -1280,12 +1551,13 @@
   else document.documentElement.removeAttribute('data-to');
 
   if (!origin || !destination || origin.code === destination.code || !duration) {
-    document.getElementById('session-title').textContent = 'Choose a route first';
-    status.textContent = 'Return to Airways and choose two different airports and a study duration.';
+    invalidRoute = true;
+    document.getElementById('session-title').textContent = _t('session.chooseTitle');
+    setStatus('session.status.choose');
     toggle.disabled = true;
     document.getElementById('globe-reset').disabled = true;
     clock.textContent = '—';
-    fallback.textContent = 'Choose a valid route to show the map.';
+    setFallback('session.mapInvalidRoute');
     return;
   }
 
@@ -1301,7 +1573,7 @@
   if (resumable) {
     flightId = savedFlight.id;
     remainingSeconds = Math.max(1, totalSeconds - Math.min(totalSeconds - 1, savedFlight.elapsed || 0));
-    status.textContent = 'Welcome back. Your flight is paused where you left it.';
+    setStatus('session.status.welcome');
   }
   setClock();
   initMap();
@@ -1330,7 +1602,7 @@
     button.id = 'map-fullscreen';
     button.className = 'glass-button';
     button.setAttribute('aria-pressed', 'false');
-    button.innerHTML = '<span>Fullscreen map</span>';
+    button.innerHTML = '<span></span>';
     actions.insertBefore(button, document.getElementById('globe-reset'));
 
     const hud = document.createElement('div');
@@ -1339,18 +1611,18 @@
       <div class="hud-vignette"></div>
       <div class="hud-top-left hud-glass hud-fade">
         <div class="hud-route"><span>${origin.code}</span>${planeIcon}<span>${destination.code}</span></div>
-        <div class="hud-cities">${origin.city} → ${destination.city}</div>
-        <div class="hud-pct" data-hud="pct">0% along route</div>
+        <div class="hud-cities"></div>
+        <div class="hud-pct" data-hud="pct"></div>
       </div>
       <div class="hud-top-right hud-fade">
         <button class="hud-btn glass-button" type="button" data-hud="follow" aria-pressed="true"></button>
-        <button class="hud-btn glass-button" type="button" data-hud="reset">Reset view</button>
-        <button class="hud-btn glass-button" type="button" data-hud="exit">Exit fullscreen</button>
+        <button class="hud-btn glass-button" type="button" data-hud="reset"></button>
+        <button class="hud-btn glass-button" type="button" data-hud="exit"></button>
       </div>
       <div class="hud-dock hud-glass">
-        <div class="hud-mode hud-fade" data-hud="mode">Focus</div>
+        <div class="hud-mode hud-fade" data-hud="mode"></div>
         <div class="hud-time" data-hud="time" aria-hidden="true">--:--</div>
-        <button class="hud-play hud-fade search-button" type="button" data-hud="play"><svg viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true" data-hud="play-icon"></svg><span data-hud="play-text">Start</span></button>
+        <button class="hud-play hud-fade search-button" type="button" data-hud="play"><svg viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true" data-hud="play-icon"></svg><span data-hud="play-text"></span></button>
       </div>
       <div class="hud-callout" data-hud="callout" role="status" aria-live="polite"><span class="hud-callout-kicker" data-hud="callout-kicker"></span><strong class="hud-callout-title" data-hud="callout-title"></strong><span class="hud-callout-line" aria-hidden="true"></span></div>
       <div class="hud-progress" aria-hidden="true"><span class="hud-progress-fill" data-hud="fill"></span></div>`;
@@ -1368,10 +1640,20 @@
       q('follow').setAttribute('aria-pressed', cameraToggle.getAttribute('aria-pressed'));
       if (playText.textContent !== lastPlay) { lastPlay = playText.textContent; wake(); }
     };
+    // HUD and button texts that depend on the language (rendered now and again on every language switch).
+    const renderHudText = () => {
+      q('reset').textContent = _t('session.resetView');
+      q('exit').textContent = _t('session.exitFullscreen');
+      hud.querySelector('.hud-cities').textContent = `${data.cityName(origin)} → ${data.cityName(destination)}`;
+      q('pct').textContent = _t('session.progress', { pct: Math.max(0, lastPct) });
+      button.firstElementChild.textContent = layout.classList.contains('is-immersive') ? _t('session.exitFullscreen') : _t('session.fullscreenMap');
+      sync();
+    };
+    window.addEventListener('studyq-language', renderHudText);
     const observer = new MutationObserver(sync);
     [clock, modeText, playText, playIcon].forEach(el => observer.observe(el, { childList: true, characterData: true, subtree: true }));
     observer.observe(cameraToggle, { attributes: true, childList: true, characterData: true, subtree: true });
-    onProgress = pct => { q('pct').textContent = `${pct}% along route`; q('fill').style.width = `${pct}%`; };
+    onProgress = pct => { q('pct').textContent = _t('session.progress', { pct }); q('fill').style.width = `${pct}%`; };
 
     // Cinematic call-out when the flight enters a new stage (fullscreen only).
     let calloutTimer;
@@ -1406,7 +1688,7 @@
       layout.classList.add('is-immersive');
       document.documentElement.classList.add('immersive-lock');
       button.setAttribute('aria-pressed', 'true');
-      button.firstElementChild.textContent = 'Exit fullscreen';
+      button.firstElementChild.textContent = _t('session.exitFullscreen');
       usingFallback = true;
       const request = layout.requestFullscreen || layout.webkitRequestFullscreen;
       if (request) {
@@ -1426,7 +1708,7 @@
       document.documentElement.classList.remove('immersive-lock');
       window.clearTimeout(idleTimer);
       button.setAttribute('aria-pressed', 'false');
-      button.firstElementChild.textContent = 'Fullscreen map';
+      button.firstElementChild.textContent = _t('session.fullscreenMap');
       const active = document.fullscreenElement || document.webkitFullscreenElement;
       if (active === layout) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
       usingFallback = false;
@@ -1453,7 +1735,7 @@
       if ((event.key === 'f' || event.key === 'F') && map) { event.preventDefault(); toggleImmersive(); }
       else if (event.key === 'Escape' && usingFallback && layout.classList.contains('is-immersive')) exit();
     });
-    sync();
+    renderHudText();
   }
   setupImmersive();
 
@@ -1462,20 +1744,18 @@
       remainingSeconds = Math.max(0, Math.ceil((endAt - Date.now()) / 1000));
       stopTimer();
       setClock();
-      status.textContent = 'Session paused. The simulated route has paused too.';
+      setStatus('session.status.paused');
       return;
     }
     if (remainingSeconds === 0) remainingSeconds = totalSeconds;
     if (mode === 'focus') startFlightRecord();
     if (currentFraction <= 0) { userZoomOffset = 0; setFollowing(true); }
     endAt = Date.now() + remainingSeconds * 1000;
-    status.textContent = mode === 'focus' ? 'Focus session in progress. Simulated route position follows the timer.' : 'Break timer in progress.';
+    setStatus(mode === 'focus' ? 'session.status.running' : 'session.status.break');
     tick();
     interval = window.setInterval(tick, 1000);
     setClock();
   });
   // The expand button next to the timer digits opens the immersive fullscreen flight (map + glass HUD).
-  fullscreenButton.title = 'Fullscreen flight';
-  fullscreenButton.setAttribute('aria-label', 'Fullscreen flight');
   fullscreenButton.addEventListener('click', () => toggleImmersive());
 })();

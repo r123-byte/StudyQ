@@ -80,11 +80,11 @@
               <span id="language-current">English</span>
               <svg class="chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>
             </button>
-            <div class="language-menu" id="language-menu" role="menu" aria-label="Choose language" hidden>
+            <div class="language-menu" id="language-menu" role="menu" aria-label="Choose language" data-i18n-aria="lang.choose" hidden>
               <button class="language-option" type="button" role="menuitemradio" aria-checked="true" data-language="en"><img class="language-flag" src="../assets/flag-england.svg" alt=""><span>English</span></button>
               <button class="language-option" type="button" role="menuitemradio" aria-checked="false" data-language="nl"><img class="language-flag" src="../assets/flag-netherlands.svg" alt=""><span>Dutch</span></button>
             </div>
-            <select id="language-select" class="language-sync-select" aria-label="Language" tabindex="-1" aria-hidden="true"><option value="en">English</option><option value="nl">Dutch</option></select>
+            <select id="language-select" class="language-sync-select" aria-label="Language" data-i18n-aria="lang.field" tabindex="-1" aria-hidden="true"><option value="en">English</option><option value="nl">Dutch</option></select>
           </div>
         </div>
       </header>
@@ -96,7 +96,7 @@
           <p class="simulation-intro" data-i18n="book.sim">Choose a route for the scene and set how long you want to focus. Airways does not use real flight schedules.</p>
         </header>
 
-        <div class="tabs" role="tablist" aria-label="Airways" data-active-tab="new">
+        <div class="tabs" role="tablist" aria-label="Airways" data-i18n-aria="book.aria.tabs" data-active-tab="new">
           <button class="tab-btn active" role="tab" aria-selected="true" aria-controls="panel-new" data-tab="new" id="tab-new" type="button">
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2Z"></path></svg>
             <span data-i18n="book.tab.new">Start a new flight</span>
@@ -104,7 +104,7 @@
           <button class="tab-btn" role="tab" aria-selected="false" aria-controls="panel-flights" data-tab="flights" id="tab-flights" type="button">
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
             <span data-i18n="book.tab.history">My previous flights</span>
-            <span class="tab-badge" id="ongoing-badge" hidden aria-label="Ongoing flights">0</span>
+            <span class="tab-badge" id="ongoing-badge" hidden aria-label="Ongoing flights" data-i18n-aria="book.aria.ongoing">0</span>
           </button>
         </div>
 
@@ -123,13 +123,13 @@
                 </span>
                 <span class="caret" aria-hidden="true"></span>
               </button>
-              <div class="glass-menu airport-menu" role="listbox" aria-label="Choose origin airport">
-                <input class="menu-search" type="search" placeholder="Search city or airport" data-i18n-placeholder="book.searchAirport" aria-label="Search origin airport">
+              <div class="glass-menu airport-menu" role="listbox" aria-label="Choose origin airport" data-i18n-aria="book.aria.origin">
+                <input class="menu-search" type="search" placeholder="Search city or airport" data-i18n-placeholder="book.searchAirport" aria-label="Search origin airport" data-i18n-aria="book.aria.searchOrigin">
                 <div class="options"></div>
               </div>
             </div>
 
-            <button type="button" class="swap-button" id="swap-airports" aria-label="Swap origin and destination" title="Swap airports">
+            <button type="button" class="swap-button" id="swap-airports" aria-label="Swap origin and destination" title="Swap airports" data-i18n-aria="book.swapAria" data-i18n-title="book.swap">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg>
             </button>
 
@@ -144,8 +144,8 @@
                 </span>
                 <span class="caret" aria-hidden="true"></span>
               </button>
-              <div class="glass-menu airport-menu" role="listbox" aria-label="Choose destination airport">
-                <input class="menu-search" type="search" placeholder="Search city or airport" data-i18n-placeholder="book.searchAirport" aria-label="Search destination airport">
+              <div class="glass-menu airport-menu" role="listbox" aria-label="Choose destination airport" data-i18n-aria="book.aria.destination">
+                <input class="menu-search" type="search" placeholder="Search city or airport" data-i18n-placeholder="book.searchAirport" aria-label="Search destination airport" data-i18n-aria="book.aria.searchDestination">
                 <div class="options"></div>
               </div>
             </div>
@@ -158,7 +158,7 @@
                 </span>
                 <span class="caret" aria-hidden="true"></span>
               </button>
-              <div class="glass-menu" role="listbox" aria-label="Preferred study duration"></div>
+              <div class="glass-menu" role="listbox" aria-label="Preferred study duration" data-i18n-aria="book.aria.duration"></div>
             </div>
 
             <div class="custom-select field-select" data-select="breaks">
@@ -169,7 +169,7 @@
                 </span>
                 <span class="caret" aria-hidden="true"></span>
               </button>
-              <div class="glass-menu" role="listbox" aria-label="Preferred break length">
+              <div class="glass-menu" role="listbox" aria-label="Preferred break length" data-i18n-aria="book.aria.breaks">
                 <button type="button" class="menu-option" role="option" data-value="off" aria-selected="false"><span data-i18n="book.breaks.off">No breaks</span><span class="check" aria-hidden="true">✓</span></button>
                 <button type="button" class="menu-option" role="option" data-value="5" aria-selected="true"><span data-i18n="book.breaks.5">5 min breaks</span><span class="check" aria-hidden="true">✓</span></button>
                 <button type="button" class="menu-option" role="option" data-value="10" aria-selected="false"><span data-i18n="book.breaks.10">10 min breaks</span><span class="check" aria-hidden="true">✓</span></button>
@@ -184,8 +184,8 @@
           <div class="custom-duration" id="custom-duration" hidden>
             <label class="custom-duration-label" for="custom-minutes" data-i18n="book.customFocus">Your own focus time</label>
             <div class="custom-duration-fields">
-              <span class="custom-duration-field"><input id="custom-hours" type="number" min="0" max="24" step="1" inputmode="numeric" placeholder="1" aria-label="Custom hours"><span>h</span></span>
-              <span class="custom-duration-field"><input id="custom-minutes" type="number" min="0" max="59" step="1" inputmode="numeric" placeholder="30" aria-label="Custom minutes"><span>min</span></span>
+              <span class="custom-duration-field"><input id="custom-hours" type="number" min="0" max="24" step="1" inputmode="numeric" placeholder="1" aria-label="Custom hours" data-i18n-aria="book.aria.customHours"><span data-i18n="unit.h">h</span></span>
+              <span class="custom-duration-field"><input id="custom-minutes" type="number" min="0" max="59" step="1" inputmode="numeric" placeholder="30" aria-label="Custom minutes" data-i18n-aria="book.aria.customMinutes"><span data-i18n="unit.min">min</span></span>
               <span class="custom-duration-hint" data-i18n="book.customFocusHint">Pick anything between 5 minutes and 24 hours.</span>
             </div>
           </div>
@@ -193,7 +193,7 @@
           <div class="custom-duration" id="custom-break" hidden>
             <label class="custom-duration-label" for="custom-break-minutes" data-i18n="book.customBreak">Your own break time</label>
             <div class="custom-duration-fields">
-              <span class="custom-duration-field"><input id="custom-break-minutes" type="number" min="1" max="90" step="1" inputmode="numeric" placeholder="8" aria-label="Custom break minutes"><span>min</span></span>
+              <span class="custom-duration-field"><input id="custom-break-minutes" type="number" min="1" max="90" step="1" inputmode="numeric" placeholder="8" aria-label="Custom break minutes" data-i18n-aria="book.aria.customBreak"><span data-i18n="unit.min">min</span></span>
               <span class="custom-duration-hint" data-i18n="book.customBreakHint">On flights longer than 20 minutes, this break starts after every 20 minutes of focus.</span>
             </div>
           </div>
@@ -282,6 +282,11 @@
   <script>
   (()=>{
     const _t=(k,v)=>window.StudyQAirwaysI18n?window.StudyQAirwaysI18n.t(k,v):k;
+    const L=window.StudyQAirways;
+    const customDurationLabel=total=>total?_t('dur.customValue',{time:L.formatMinutes(total)}):_t('dur.custom');
+    const customBreakLabel=minutes=>minutes?_t('dur.customValue',{time:`${minutes} min`}):_t('dur.custom');
+    // Remembers which message is showing, so it can be re-translated when the language changes.
+    const setStatusKey=(el,key)=>{el.dataset.key=key;el.textContent=_t(key);};
     const airports=window.StudyQAirways.airports;
     const values=window.StudyQAirways.options;
     // "Custom time" opens a small hour/minute editor; it is stored as a plain number of minutes.
@@ -344,10 +349,8 @@
       const open=minutes>LONG_FLIGHT_MINUTES;
       if(open){
         const breaksOff=state.breaks==='off';
-        tipTitle.textContent=`${window.StudyQAirways.formatMinutes(minutes)} is a long flight`;
-        tipText.textContent=breaksOff
-          ? 'Breaks are switched off. For a session this long, a short break in between keeps you sharp all the way to landing.'
-          : 'Take a short break in between. A few minutes away from the screen helps you stay focused until landing.';
+        tipTitle.textContent=_t('book.tip.titleTime',{time:L.formatMinutes(minutes)});
+        tipText.textContent=_t(breaksOff?'book.tip.textOff':'book.tip.textOn');
         tipAction.hidden=!breaksOff;
         const stops=Math.min(6,Math.max(1,Math.ceil(minutes/45)-1));
         if(stops!==tipStops){
@@ -366,7 +369,7 @@
       tipEl.toggleAttribute('inert',!open);
     }
     tipAction.addEventListener('click',()=>{
-      choose(document.querySelector('[data-select="breaks"]'),'5','5 min breaks');
+      choose(document.querySelector('[data-select="breaks"]'),'5',L.breakLabel('5'));
       syncCustomBreak(false);
       updateBreakTip();
     });
@@ -422,7 +425,7 @@
       state.customMinutes=total||null;
       const widget=document.querySelector('[data-select="duration"]');
       widget.querySelector('.selected-value').textContent=
-        total?`Custom · ${window.StudyQAirways.formatMinutes(total)}`:'Custom time';
+        customDurationLabel(total);
       updateBreakTip();
     }
     function syncCustomDuration(focusEditor){
@@ -452,7 +455,7 @@
       if(state.customBreak&&!customBreakInput.value) customBreakInput.value=String(state.customBreak);
       const minutes=Math.floor(Number(customBreakInput.value)||0);
       const widget=document.querySelector('[data-select="breaks"]');
-      widget.querySelector('.selected-value').textContent=minutes?`Custom · ${minutes} min`:'Custom time';
+      widget.querySelector('.selected-value').textContent=customBreakLabel(minutes);
       if(focusEditor)focusElement(customBreakInput);
     }
     customBreakInput.addEventListener('input',()=>{
@@ -470,26 +473,27 @@
         const render=term=>{
           target.replaceChildren();
           const q=term.trim().toLowerCase();
-          const found=airports.filter(a=>(a.city+' '+a.code+' '+a.name).toLowerCase().includes(q));
+          const found=airports.filter(a=>(a.city+' '+L.cityName(a)+' '+a.code+' '+a.name).toLowerCase().includes(q));
           if(!found.length){
             const empty=document.createElement('div');
             empty.className='empty-option';empty.textContent=_t('book.noAirports');
             target.append(empty);
           }
-          found.forEach(a=>target.append(option(`${a.city} · ${a.code}`,a.code,state[key]===a.code,a.name)));
+          found.forEach(a=>target.append(option(`${L.cityName(a)} · ${a.code}`,a.code,state[key]===a.code,a.name)));
         };
         render('');
+        widget._renderOptions=()=>render(menu.querySelector('input').value);
         menu.querySelector('input').addEventListener('input',e=>render(e.target.value));
         target.addEventListener('click',e=>{
           const b=e.target.closest('[role=option]');if(!b)return;
           const airport=airports.find(a=>a.code===b.dataset.value);
-          choose(widget,airport.code,airport.city,airport.code);
+          choose(widget,airport.code,L.cityName(airport),airport.code);
           close(widget);focusElement(trigger);
         });
         menu.querySelector('input').addEventListener('keydown',e=>moveKey(e,target));
       } else {
         const entries=values[key]||[];
-        entries.forEach(([v,label])=>menu.append(option(label,v,state[key]===v)));
+        entries.forEach(([v,label])=>menu.append(option(key==='duration'?L.durationLabel(v,label):label,v,state[key]===v)));
         menu.addEventListener('click',e=>{
           const b=e.target.closest('[role=option]');if(!b)return;
           choose(widget,b.dataset.value,b.querySelector('span').textContent.trim());
@@ -512,27 +516,48 @@
     [['origin',state.origin],['destination',state.destination]].forEach(([key,code])=>{
       if(!code)return;
       const airport=airports.find(item=>item.code===code);
-      choose(document.querySelector(`[data-select="${key}"]`),airport.code,airport.city,airport.code);
+      choose(document.querySelector(`[data-select="${key}"]`),airport.code,L.cityName(airport),airport.code);
     });
     ['duration','breaks'].forEach(key=>{
       const widget=document.querySelector(`[data-select="${key}"]`);
       if(key==='breaks'){
         if(state.breaks==='custom'){
-          choose(widget,'custom','Custom time');
+          choose(widget,'custom',_t('dur.custom'));
           syncCustomBreak(false);
           return;
         }
-        choose(widget,state.breaks,window.StudyQAirways.breakLabel(state.breaks));
+        choose(widget,state.breaks,L.breakLabel(state.breaks));
         return;
       }
       if(state[key]==='custom'){
-        choose(widget,'custom','Custom time');
+        choose(widget,'custom',_t('dur.custom'));
         syncCustomDuration(false);
         return;
       }
       const option=values[key].find(([value])=>value===state[key]);
-      if(option)choose(widget,option[0],option[1]);
+      if(option)choose(widget,option[0],L.durationLabel(option[0],option[1]));
     });
+
+    // A language switch re-renders everything the script put on screen (labels, menus, tip, status).
+    function refreshLanguage(){
+      const pick=k=>document.querySelector(`[data-select="${k}"]`);
+      widgets.forEach(w=>{if(w._renderOptions)w._renderOptions();});
+      ['origin','destination'].forEach(k=>{
+        const a=airports.find(x=>x.code===state[k]);
+        if(a)choose(pick(k),a.code,L.cityName(a),a.code);
+      });
+      const menu=pick('duration').querySelector('.glass-menu');
+      menu.replaceChildren();
+      values.duration.forEach(([v,label])=>menu.append(option(L.durationLabel(v,label),v,state.duration===v)));
+      if(state.duration==='custom'){choose(pick('duration'),'custom',_t('dur.custom'));syncCustomDuration(false);}
+      else choose(pick('duration'),state.duration,L.durationLabel(state.duration,state.duration));
+      if(state.breaks==='custom'){choose(pick('breaks'),'custom',_t('dur.custom'));syncCustomBreak(false);}
+      else choose(pick('breaks'),state.breaks,L.breakLabel(state.breaks));
+      updateBreakTip();
+      const st=document.getElementById('search-status');
+      if(st&&st.dataset.key)st.textContent=_t(st.dataset.key);
+    }
+    window.addEventListener('studyq-language',refreshLanguage);
 
     function positionMenu(widget){
       const menu=widget.querySelector('.glass-menu');
@@ -653,7 +678,7 @@
       [['origin',state.origin],['destination',state.destination]].forEach(([key,code])=>{
         if(!code)return;
         const a=airports.find(x=>x.code===code);
-        choose(document.querySelector(`[data-select="${key}"]`),a.code,a.city,a.code);
+        choose(document.querySelector(`[data-select="${key}"]`),a.code,L.cityName(a),a.code);
       });
     });
 
@@ -673,7 +698,7 @@
 
         [['origin','From'],['destination','To']].forEach(([k,label])=>{
           const w=document.querySelector(`[data-select="${k}"]`);
-          w.querySelector('.selected-city').textContent='Choose airport';
+          w.querySelector('.selected-city').textContent=_t('book.chooseAirport');
           w.querySelector('.selected-code').textContent='';
           w.dataset.value='';
           w.querySelectorAll('[role=option]').forEach(o=>o.setAttribute('aria-selected','false'));
@@ -681,11 +706,11 @@
         document.documentElement.removeAttribute('data-from');
         document.documentElement.removeAttribute('data-to');
         
-        choose(document.querySelector('[data-select="duration"]'),'60','1 hour');
-        choose(document.querySelector('[data-select="breaks"]'),'5','5 min breaks');
+        choose(document.querySelector('[data-select="duration"]'),'60',L.durationLabel('60','1 hour'));
+        choose(document.querySelector('[data-select="breaks"]'),'5',L.breakLabel('5'));
 
         const status=document.getElementById('search-status');
-        status.dataset.state='info';status.textContent=_t('book.status.reset');
+        status.dataset.state='info';setStatusKey(status,'book.status.reset');
       },0);
     });
 
@@ -695,7 +720,7 @@
 
       if(!state.origin||!state.destination){
         status.dataset.state='error';
-        status.textContent=_t('book.status.needAirports');
+        setStatusKey(status,'book.status.needAirports');
         const key=state.origin?'destination':'origin';
         const w=document.querySelector(`[data-select="${key}"]`);
         open(w);focusElement(w.querySelector('input'),w);
@@ -703,7 +728,7 @@
       }
       if(state.origin===state.destination){
         status.dataset.state='error';
-        status.textContent=_t('book.status.sameAirport');
+        setStatusKey(status,'book.status.sameAirport');
         const destination=document.querySelector('[data-select="destination"]');
         open(destination);
         focusElement(destination.querySelector('input'),destination);
@@ -716,7 +741,7 @@
         const total=getCustomMinutes();
         if(total<5||total>1440){
           status.dataset.state='error';
-          status.textContent=_t('book.status.customFocus');
+          setStatusKey(status,'book.status.customFocus');
           customBox.hidden=false;
           focusElement(customMinutesInput);
           return;
@@ -728,7 +753,7 @@
         const minutes=Math.floor(Number(customBreakInput.value)||0);
         if(minutes<1||minutes>90){
           status.dataset.state='error';
-          status.textContent=_t('book.status.customBreak');
+          setStatusKey(status,'book.status.customBreak');
           customBreakBox.hidden=false;
           focusElement(customBreakInput);
           return;
@@ -821,8 +846,8 @@
 
     const airportByCode=code=>data.airports.find(a=>a.code===code);
     const durationLabel=(flight)=>{
-      if(flight.duration==='real')return `Real flight time · ${data.formatMinutes(Math.round((flight.total||3600)/60))}`;
-      if(/^\d+$/.test(flight.duration)&&!data.options.duration.some(([v])=>v===flight.duration))return `Custom · ${data.formatMinutes(Number(flight.duration))}`;
+      if(flight.duration==='real')return _t('dur.realValue',{time:data.formatMinutes(Math.round((flight.total||3600)/60))});
+      if(/^\d+$/.test(flight.duration)&&!data.options.duration.some(([v])=>v===flight.duration))return _t('dur.customValue',{time:data.formatMinutes(Number(flight.duration))});
       return (data.options.duration.find(([v])=>v===flight.duration)||[,'1 hour'])[1];
     };
     const el=(tag,className,text)=>{const node=document.createElement(tag);if(className)node.className=className;if(text!==undefined)node.textContent=text;return node;};
@@ -870,7 +895,7 @@
         const main=el('div','flight-main');
 
         const route=el('div','flight-route');
-        route.append(el('span','flight-codes',`${from.code} → ${to.code}`),el('span','flight-cities',`${from.city} to ${to.city}`));
+        route.append(el('span','flight-codes',`${from.code} → ${to.code}`),el('span','flight-cities',_t('book.history.cities',{from:data.cityName(from),to:data.cityName(to)})));
 
         const meta=el('div','flight-meta');
         meta.append(el('span',`flight-status ${flight.status}`,flight.status==='ongoing'?_t('book.ongoing'):_t('book.completed')),el('span','',durationLabel(flight)),el('span','',formatDate(flight.updatedAt)));
@@ -882,7 +907,7 @@
         track.append(fill);
         progress.append(track,el('span','flight-progress-label',`${pct}%`));
         progress.setAttribute('role','img');
-        progress.setAttribute('aria-label',`${pct}% of the flight completed`);
+        progress.setAttribute('aria-label',_t('book.history.progressAria',{pct}));
 
         main.append(route,meta,progress);
 
@@ -891,8 +916,8 @@
         go.href=flightUrl(flight,flight.status==='ongoing');
         const remove=el('button','glass-button is-icon is-danger');
         remove.type='button';
-        remove.title='Remove flight';
-        remove.setAttribute('aria-label',`Remove ${from.code} to ${to.code} flight`);
+        remove.title=_t('book.remove');
+        remove.setAttribute('aria-label',_t('book.history.removeAria',{from:from.code,to:to.code}));
         remove.append(icon('<path d="M3 6h18"></path><path d="M8 6V4h8v2"></path><path d="M19 6l-1 14H6L5 6"></path>'));
         remove.addEventListener('click',()=>{flights.remove(flight.id);renderFlights();});
         actions.append(go,remove);

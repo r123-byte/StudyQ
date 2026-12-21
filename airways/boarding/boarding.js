@@ -9,6 +9,7 @@
   const customMinutes = !standardDuration && /^\d+$/.test(durationValue || '') ? Number(durationValue) : null;
   const duration = standardDuration || (customMinutes !== null ? [durationValue, `Custom · ${data.formatMinutes(customMinutes)}`] : null);
   const $ = id => document.getElementById(id);
+  const t = (key, vars) => window.StudyQAirwaysI18n ? window.StudyQAirwaysI18n.t(key, vars) : key;
 
   const backParams = new URLSearchParams({ origin: query.get('origin') || '', destination: query.get('destination') || '', duration: query.get('duration') || '60' });
   const breakValue = data.normalizeBreaks(query.get('breaks'));
@@ -45,21 +46,27 @@
   const seat = `${1 + next() % 32}${'ABCDEF'[next() % 6]}`;
   const km = Math.round(data.distanceKm(origin, destination));
 
+  // Everything that depends on the interface language is rendered here, so switching language re-renders the pass.
+  function renderText() {
+    const lang = document.documentElement.lang || undefined;
+    $('pass-from-city').textContent = data.cityName(origin);
+    $('pass-to-city').textContent = data.cityName(destination);
+    $('pass-duration').textContent = data.formatMinutes(minutes);
+    $('pass-tag').textContent = duration[0] === 'real' ? t('board.tag.real') : customMinutes !== null ? t('board.tag.custom') : t('board.tag');
+    $('pass-date').textContent = new Intl.DateTimeFormat(lang, { weekday: 'short', day: 'numeric', month: 'short' }).format(now);
+    $('pass-distance').textContent = `${km.toLocaleString(lang)} km`;
+    $('pass-stub-flight').textContent = `${flightNumber} · ${t('board.seatLabel', { seat })}`;
+  }
   $('pass-from-code').textContent = origin.code;
-  $('pass-from-city').textContent = origin.city;
   $('pass-to-code').textContent = destination.code;
-  $('pass-to-city').textContent = destination.city;
-  $('pass-duration').textContent = data.formatMinutes(minutes);
-  $('pass-tag').textContent = duration[0] === 'real' ? 'Real flight time' : customMinutes !== null ? 'Custom focus' : 'Focus class';
   $('pass-flight').textContent = flightNumber;
-  $('pass-date').textContent = new Intl.DateTimeFormat(document.documentElement.lang || undefined, { weekday: 'short', day: 'numeric', month: 'short' }).format(now);
   $('pass-departs').textContent = time(now);
   $('pass-arrives').textContent = `${time(arrival)}${nextDay ? ' +1' : ''}`;
   $('pass-gate').textContent = gate;
   $('pass-seat').textContent = seat;
-  $('pass-distance').textContent = `${km.toLocaleString()} km`;
   $('pass-stub-route').textContent = `${origin.code} → ${destination.code}`;
-  $('pass-stub-flight').textContent = `${flightNumber} · Seat ${seat}`;
+  renderText();
+  window.addEventListener('studyq-language', renderText);
 
   // Barcode: deterministic bars drawn as SVG rectangles.
   const barcode = $('pass-barcode');

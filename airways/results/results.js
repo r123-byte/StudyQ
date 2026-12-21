@@ -346,12 +346,12 @@
     // Short hops stay lower; medium and long routes climb to a properly high cruise level,
     // like a real airliner, instead of levelling off just above the ground.
     const routeKm = pathEnd / 1000;
-    let cruiseAltM = clamp(2400 + routeKm * 0.9, 3200, 12000); // may be lowered below if the climb distance cannot reach it
+    let cruiseAltM = clamp(6800 + routeKm * 1.7, 7000, 11600); // may be lowered below if the climb distance cannot reach it
 
     // Climb / descent distances along the path. Always keep TOC < TOD < touchdown.
     const airborne = Math.max(2000, dTouch - dLift);
-    let climbDist = clamp(airborne * 0.28, 6000, Math.min(110000, airborne * 0.5));
-    let descentDist = clamp(airborne * 0.22, 6000, Math.min(120000, airborne * 0.34));
+    let climbDist = clamp(Math.max(airborne * 0.28, cruiseAltM / Math.tan(4.5 * Math.PI / 180)), 6000, Math.min(150000, airborne * 0.45));
+    let descentDist = clamp(Math.max(airborne * 0.22, cruiseAltM / Math.tan(3.6 * Math.PI / 180)), 6000, Math.min(180000, airborne * 0.42));
     if (climbDist + descentDist > airborne * 0.9) {
       const scale = (airborne * 0.9) / (climbDist + descentDist);
       climbDist *= scale;
@@ -410,7 +410,9 @@
     const descentAltAt = (x) => {
       // x = 0 at TOD, 1 at touchdown. ~3° glide with a late flare.
       const u = clamp(x, 0, 1);
-      const glide = 1 - u; // linear height share for constant FPA
+      // Ease into the descent, then hold a constant angle: no kink at top of descent.
+      const eased = u < 0.15 ? u * u / 0.3 : u - 0.075;
+      const glide = 1 - eased / 0.925;
       // Flare in the last ~8% of the descent distance: sink rate → 0.
       const flare = smoothstep((u - 0.88) / 0.12);
       const h = cruiseAltM * Math.pow(Math.max(0, glide), 1.05);
@@ -888,32 +890,28 @@
           gear = model.parts.gear;
           // Visible tire smoke on touchdown / landing roll
           {
-            const count = 64;
-            const positions = new Float32Array(count * 3);
-            for (let i = 0; i < count; i += 1) positions[i * 3 + 1] = -99;
+            const count = 260;
             const geometry = new THREE.BufferGeometry();
-            geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-            const canvas = document.createElement('canvas');
-            canvas.width = canvas.height = 64;
-            const ctx = canvas.getContext('2d');
-            const g = ctx.createRadialGradient(32, 32, 1, 32, 32, 30);
-            g.addColorStop(0, 'rgba(255,255,255,0.95)');
-            g.addColorStop(0.25, 'rgba(210,210,210,0.7)');
-            g.addColorStop(0.6, 'rgba(160,160,160,0.28)');
-            g.addColorStop(1, 'rgba(120,120,120,0)');
-            ctx.fillStyle = g;
-            ctx.fillRect(0, 0, 64, 64);
-            const mapTex = new THREE.CanvasTexture(canvas);
-            mapTex.colorSpace = THREE.SRGBColorSpace;
-            const material = new THREE.PointsMaterial({
-              map: mapTex, size: 4.2, transparent: true, opacity: 0.75,
-              depthWrite: false, sizeAttenuation: true, color: 0xf2f2f2,
-              blending: THREE.NormalBlending
+            geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(count * 3), 3));
+            geometry.setAttribute('aSize', new THREE.BufferAttribute(new Float32Array(count), 1));
+            geometry.setAttribute('aAlpha', new THREE.BufferAttribute(new Float32Array(count), 1));
+            // Point sizes are set in screen pixels: size attenuation does not work with the map's camera matrix.
+            const material = new THREE.ShaderMaterial({
+              transparent: true, depthWrite: false,
+              uniforms: { uPx: { value: 60 } },
+              vertexShader: `attribute float aSize; attribute float aAlpha; uniform float uPx; varying float vAlpha;
+                void main() { vAlpha = aAlpha; gl_PointSize = aSize * uPx;
+                  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+              fragmentShader: `varying float vAlpha;
+                void main() { float d = length(gl_PointCoord - 0.5) * 2.0;
+                  float a = (1.0 - smoothstep(0.15, 1.0, d)) * vAlpha;
+                  if (a < 0.005) discard;
+                  gl_FragColor = vec4(vec3(0.86, 0.87, 0.89), a); }`
             });
             const smoke = new THREE.Points(geometry, material);
             smoke.frustumCulled = false;
             smoke.visible = false;
-            smoke.userData = { ages: new Float32Array(count), lives: new Float32Array(count), count, next: 0 };
+            smoke.userData = { ages: new Float32Array(count), lives: new Float32Array(count), count, next: 0, last: 0, carry: 0, down: true };
             modelRoot.add(smoke);
             model.smoke = smoke;
           }
@@ -1026,46 +1024,47 @@
         model.parts.strobes.forEach(light => { light.visible = strobeOn; });
         model.parts.beacons.forEach(light => { light.visible = beaconOn; });
 
-        // Tire smoke after touchdown — dense white puffs at the main gear
+        // Tire smoke: a burst at touchdown, then billowing clouds behind the main gear that fade during the roll-out.
         if (model.smoke && flightPath) {
-          const onRollout = planeState.dist >= flightPath.dTouch && altM < 8;
-          const rollout = Math.max(1, flightPath.end - flightPath.dTouch);
-          const uRoll = (planeState.dist - flightPath.dTouch) / rollout;
-          // Strongest right after touchdown, fades toward a full stop
-          const intensity = onRollout ? Math.max(0, 1 - uRoll * 0.85) : 0;
           const smoke = model.smoke;
-          const pos = smoke.geometry.attributes.position.array;
-          const ages = smoke.userData.ages;
-          const lives = smoke.userData.lives;
-          const count = smoke.userData.count;
-          if (intensity > 0.05) {
-            const spawn = intensity > 0.4 ? 5 : 3;
-            for (let s = 0; s < spawn; s += 1) {
-              const i = smoke.userData.next % count;
-              smoke.userData.next = i + 1;
-              const side = s % 2 === 0 ? 1 : -1;
-              pos[i * 3] = -2.15 + (Math.random() - 0.5) * 0.6;
-              pos[i * 3 + 1] = -3.15 + Math.random() * 0.35;
-              pos[i * 3 + 2] = side * (3.5 + Math.random() * 0.7);
-              ages[i] = 0;
-              lives[i] = 0.9 + Math.random() * 1.1;
-            }
+          const d = smoke.userData;
+          const g = smoke.geometry.attributes;
+          const pos = g.position.array;
+          const dt = d.last ? Math.min(0.05, t - d.last) : 0.016;
+          d.last = t;
+          const down = planeState.dist >= flightPath.dTouch;
+          const uRoll = (planeState.dist - flightPath.dTouch) / Math.max(1, flightPath.end - flightPath.dTouch);
+          const intensity = down && altM < 8 && uRoll < 0.97 ? Math.max(0, 1 - uRoll) : 0;
+          d.carry += intensity > 0 ? (25 + 75 * intensity) * dt : 0;
+          if (down && !d.down) d.carry += 60; // the puff as the wheels hit the runway
+          d.down = down;
+          while (d.carry >= 1) {
+            d.carry -= 1;
+            const i = d.next++ % d.count;
+            const side = Math.random() < 0.5 ? 1 : -1;
+            pos[i * 3] = -2.15 + (Math.random() - 0.5) * 1.2;
+            pos[i * 3 + 1] = -3.15 + Math.random() * 0.5;
+            pos[i * 3 + 2] = side * (3.5 + Math.random() * 0.8);
+            d.ages[i] = 0;
+            d.lives[i] = 1.2 + Math.random() * 1.6;
           }
           let any = false;
-          for (let i = 0; i < count; i += 1) {
-            if (lives[i] <= 0) { pos[i * 3 + 1] = -99; continue; }
-            ages[i] += 0.018;
-            const u = ages[i] / lives[i];
-            if (u >= 1) { lives[i] = 0; pos[i * 3 + 1] = -99; continue; }
-            pos[i * 3] -= 0.05 + Math.random() * 0.04;
-            pos[i * 3 + 1] += 0.08 + Math.random() * 0.05;
-            pos[i * 3 + 2] += (Math.random() - 0.5) * 0.03;
+          for (let i = 0; i < d.count; i += 1) {
+            d.ages[i] += dt;
+            const u = d.lives[i] > 0 ? d.ages[i] / d.lives[i] : 1;
+            if (u >= 1) { d.lives[i] = 0; g.aAlpha.array[i] = 0; continue; }
+            const drag = 1 - 0.7 * u;
+            pos[i * 3] -= (6 + (i % 5)) * drag * dt;                 // blown backwards
+            pos[i * 3 + 1] += (0.8 + (i % 3) * 0.5) * drag * dt;     // rising
+            pos[i * 3 + 2] += Math.sign(pos[i * 3 + 2]) * 1.2 * drag * dt; // spreading
+            g.aSize.array[i] = 0.1 + 0.36 * Math.sqrt(u);            // share of the wingspan
+            g.aAlpha.array[i] = 0.42 * Math.min(1, u / 0.08) * (1 - u) * (1 - u);
             any = true;
           }
-          smoke.geometry.attributes.position.needsUpdate = true;
-          smoke.material.opacity = 0.85 * Math.min(1, intensity * 1.4);
-          smoke.material.size = 3.6 + intensity * 2.2;
-          smoke.visible = any || intensity > 0.05;
+          g.position.needsUpdate = g.aSize.needsUpdate = g.aAlpha.needsUpdate = true;
+          smoke.material.uniforms.uPx.value = basePx * zoomBoost * (window.devicePixelRatio || 1);
+          smoke.visible = any;
+          if (any) map.triggerRepaint();
         }
 
         const shadowOffset = heightNow * scale * 0.32; // keep the shadow roughly where it was despite the higher cruise height

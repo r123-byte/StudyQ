@@ -7,11 +7,11 @@
   const MAP_PITCH = 32;            // runway / overview tilt (0 = top-down)
   const CRUISE_PITCH = 48;         // follow tilt in cruise — camera sits at the plane's level
   const PLANE_PIXEL_SPAN = 64;     // wingspan on screen (CSS px) at runway zoom (about true scale there)
-  const CRUISE_PIXEL_SPAN = 40;    // wingspan on screen in cruise: the plane shrinks smoothly as the camera pulls back
+  const CRUISE_PIXEL_SPAN = 34;    // wingspan on screen in cruise: the plane shrinks smoothly as the camera pulls back
   const PLANE_REAL_SPAN_M = 45;    // wingspan in metres when zoomed in on a runway
   const PLANE_MODEL_SPAN = 3.3;    // wingspan of the 3D model, in model units
   const GROUND_OFFSET = 0.62;      // model units from the plane's centre to the bottom of its wheels
-  const CRUISE_HEIGHT = 4.6;       // schematic cruise height above the shadow (model units) — high enough that the climb reads as a climb
+  const CRUISE_HEIGHT = 7;         // schematic cruise height above the shadow (model units) — the climb now reads as a real climb to altitude
   const RUNWAY_ZOOM = 16;          // map zoom while taking off and landing
   const IMMERSIVE_PITCH = 58;      // map tilt in fullscreen mode (still level with the plane)
   const TRAIL_PX = 220;            // length of the condensation trail on screen
@@ -342,14 +342,15 @@
     const dCruiseStart = dD;                           // TOC treated at end of departure for short hops; refined below
     const dCruiseEnd = dE;
 
-    // ── Cruise altitude from route length (schematic, visually modest) ──
-    // Short hops stay lower; long-haul still looks "high" without floating into space.
+    // ── Cruise altitude from route length (schematic, flight-radar style) ──
+    // Short hops stay lower; medium and long routes climb to a properly high cruise level,
+    // like a real airliner, instead of levelling off just above the ground.
     const routeKm = pathEnd / 1000;
-    let cruiseAltM = clamp(1100 + routeKm * 0.55, 1400, 4200); // may be lowered below if the climb distance cannot reach it
+    let cruiseAltM = clamp(2400 + routeKm * 0.9, 3200, 12000); // may be lowered below if the climb distance cannot reach it
 
     // Climb / descent distances along the path. Always keep TOC < TOD < touchdown.
     const airborne = Math.max(2000, dTouch - dLift);
-    let climbDist = clamp(airborne * 0.24, 5000, Math.min(100000, airborne * 0.36));
+    let climbDist = clamp(airborne * 0.28, 6000, Math.min(110000, airborne * 0.5));
     let descentDist = clamp(airborne * 0.22, 6000, Math.min(120000, airborne * 0.34));
     if (climbDist + descentDist > airborne * 0.9) {
       const scale = (airborne * 0.9) / (climbDist + descentDist);
@@ -374,7 +375,9 @@
     //     to climb at once, not after a long level stretch with the nose up.
     //  3. Pitch attitude θ = γ + angle of attack (α). α is highest at lift-off (low speed) and bleeds off as the plane
     //     accelerates, so θ stays continuous with the rotation and goes up only moderately (~13°) while γ builds.
-    //  4. The climb gradient is a fast initial climb that decays to a gentle one, then rounds out to level at TOC.
+    //  4. The climb gradient is a fast initial climb that decays into a strong sustained climb, which holds
+    //     most of the way to TOC and only rounds out to level in the last stretch — so the plane climbs
+    //     visibly the whole way instead of flattening out just after lift-off.
     // Altitude is the integral of the gradient, so height, path angle and pitch always agree.
     const LOF_PITCH = 10;                    // deg, attitude at lift-off (= α, because γ is 0 there)
     const AOA_CLIMB = 5;                     // deg, α once the plane has accelerated to climb speed
@@ -384,14 +387,16 @@
     const S = Math.max(1000, climbDist);
     const ramp = x => smoothstep(x / SR);
     const fastClimb = x => ramp(x) * Math.exp(-x / 1500);          // strong, short-lived initial climb
-    const longClimb = x => ramp(x) * (1 - smoothstep(x / S));      // gentle sustained climb that rounds out at TOC
+    // Sustained climb: full gradient from ~600 m after lift-off until ~55% of the climb, then a smooth
+    // round-out to level exactly at TOC (smoothstep keeps the TOC a curve, not a corner).
+    const longClimb = x => ramp(x) * (1 - smoothstep((x - 0.55 * S) / (0.45 * S)));
     let I1 = 0;
     let I2 = 0;
     for (let x = STEP / 2; x < S; x += STEP) { I1 += fastClimb(x) * STEP; I2 += longClimb(x) * STEP; }
-    let g1 = Math.tan(6.5 * Math.PI / 180);
+    let g1 = Math.tan(9 * Math.PI / 180);
     if (g1 * I1 > cruiseAltM * 0.6) g1 = cruiseAltM * 0.6 / I1;
     let g2 = Math.max(0, (cruiseAltM - g1 * I1) / I2);
-    g2 = Math.min(g2, Math.max(0, Math.tan(10.5 * Math.PI / 180) - g1)); // never steeper than ~10.5°; cruise level drops if needed
+    g2 = Math.min(g2, Math.max(0, Math.tan(15 * Math.PI / 180) - g1)); // never steeper than ~15°; cruise level drops only on the shortest hops
     const gradient = x => g1 * fastClimb(x) + g2 * longClimb(x);
     const climbTable = [0];
     for (let x = STEP; x <= S + STEP; x += STEP) climbTable.push(climbTable[climbTable.length - 1] + gradient(x - STEP / 2) * STEP);
@@ -493,8 +498,8 @@
     // Take-off accelerates, climb is slower than cruise, cruise is steady, descent slows,
     // approach is slowest airborne, rollout decelerates to a stop.
     const V = {
-      rotate: 0.22,
-      lift: 0.32,
+      rotate: 0.3,
+      lift: 0.42,
       climb: 0.62,
       cruise: 1.0,
       descent: 0.72,
@@ -506,7 +511,9 @@
     const speedAtDist = (s, v = V) => {
       if (s <= dRotate) {
         const u = s / Math.max(1, dRotate);
-        return v.rotate * (u * u); // accelerate from brakes-release
+        // Rolling start: the plane is already moving briskly at brakes release and keeps
+        // accelerating, instead of crawling from a standstill for the first half of the roll.
+        return v.rotate * (0.35 + 0.65 * u * u);
       }
       if (s <= dLift) {
         const u = (s - dRotate) / Math.max(1, dLift - dRotate);
@@ -553,9 +560,9 @@
     const scale0 = scale;
     for (let iter = 0; iter < 6; iter += 1) {
       const k = Math.max(1, baseSpeed * scale); // absolute m/s per unit of v_rel
-      vEff.rotate = Math.min(0.5, Math.max(V.rotate, 55 / k));   // roll: at least a brisk taxi→roll
-      vEff.lift = Math.min(0.7, Math.max(V.lift, 90 / k));       // lift-off: reads as a take-off
-      vEff.climb = Math.min(0.9, Math.max(V.climb, 130 / k));    // climb-out: genuinely fast
+      vEff.rotate = Math.min(0.5, Math.max(V.rotate, 80 / k));   // roll: at least a brisk taxi→roll
+      vEff.lift = Math.min(0.7, Math.max(V.lift, 135 / k));      // lift-off: reads as a take-off
+      vEff.climb = Math.min(0.9, Math.max(V.climb, 180 / k));    // climb-out: genuinely fast
       vEff.descent = Math.max(0.3, Math.min(V.descent, 125 / k)); // descent: not a dive on short hops
       vEff.approach = Math.max(0.16, Math.min(V.approach, 90 / k)); // final: gentle over the ground
       vEff.touch = Math.max(0.08, Math.min(V.touch, 60 / k));    // flare / rollout
@@ -1061,7 +1068,7 @@
           smoke.visible = any || intensity > 0.05;
         }
 
-        const shadowOffset = heightNow * scale * 0.45;
+        const shadowOffset = heightNow * scale * 0.32; // keep the shadow roughly where it was despite the higher cruise height
         const shadowTransform = new THREE.Matrix4()
           .makeTranslation(position.x + shadowOffset, position.y + shadowOffset, position.z + scale * 0.01)
           .scale(flip).multiply(yaw).multiply(roll);

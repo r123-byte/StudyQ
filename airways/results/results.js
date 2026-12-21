@@ -11,7 +11,7 @@
   const PLANE_REAL_SPAN_M = 45;    // wingspan in metres when zoomed in on a runway
   const PLANE_MODEL_SPAN = 3.3;    // wingspan of the 3D model, in model units
   const GROUND_OFFSET = 0.62;      // model units from the plane's centre to the bottom of its wheels
-  const CRUISE_HEIGHT = 2.6;       // schematic cruise height above the shadow (model units) — modest, not stratospheric
+  const CRUISE_HEIGHT = 4.6;       // schematic cruise height above the shadow (model units) — high enough that the climb reads as a climb
   const RUNWAY_ZOOM = 16;          // map zoom while taking off and landing
   const IMMERSIVE_PITCH = 58;      // map tilt in fullscreen mode (still level with the plane)
   const TRAIL_PX = 220;            // length of the condensation trail on screen
@@ -64,6 +64,8 @@
   let fitCam = null;
   let following = true;       // camera locked on the plane
   let userZoomOffset = 0;     // zoom the user added on top of the automatic zoom
+  let userPitchOffset = 0;    // tilt the user added on top of the automatic pitch (deg)
+  let followOffset = { x: 0, y: 0 }; // screen-space offset (px) the user panned the plane to while following
   let applyZoomAnchor = () => {}; // makes wheel / pinch zoom aim at the plane while following (set once the map exists)
   let userGesture = false;
   let userPanned = false;
@@ -501,34 +503,69 @@
       stop: 0.02
     };
 
-    const speedAtDist = (s) => {
+    const speedAtDist = (s, v = V) => {
       if (s <= dRotate) {
         const u = s / Math.max(1, dRotate);
-        return V.rotate * (u * u); // accelerate from brakes-release
+        return v.rotate * (u * u); // accelerate from brakes-release
       }
       if (s <= dLift) {
         const u = (s - dRotate) / Math.max(1, dLift - dRotate);
-        return lerp(V.rotate, V.lift, u);
+        return lerp(v.rotate, v.lift, u);
       }
       if (s <= dToc) {
         const u = (s - dLift) / Math.max(1, dToc - dLift);
         // Accelerate toward climb speed, then toward cruise as we near TOC.
-        return lerp(V.lift, lerp(V.climb, V.cruise, smoothstep(u)), smoothstep(u));
+        return lerp(v.lift, lerp(v.climb, v.cruise, smoothstep(u)), smoothstep(u));
       }
-      if (s <= dTod) return V.cruise;
+      if (s <= dTod) return v.cruise;
       if (s <= dFaf) {
         const u = (s - dTod) / Math.max(1, dFaf - dTod);
-        return lerp(V.cruise, V.descent, smoothstep(u));
+        return lerp(v.cruise, v.descent, smoothstep(u));
       }
       if (s <= dTouch) {
         const u = (s - dFaf) / Math.max(1, dTouch - dFaf);
-        return lerp(V.descent, V.approach, smoothstep(u));
+        return lerp(v.descent, v.approach, smoothstep(u));
       }
       {
         const u = (s - dTouch) / Math.max(1, pathEnd - dTouch);
-        return lerp(V.touch, V.stop, smoothstep(u));
+        return lerp(v.touch, v.stop, smoothstep(u));
       }
     };
+
+    // ── Perceived-speed clamps ─────────────────────────────────────────────
+    // The on-screen speed of a phase is roughly (pathEnd / focusSeconds) × v_rel, so on long-duration
+    // flights the take-off roll crawls like taxiing, and on short fast hops the approach screams over
+    // the map. Clamp the take-off / climb phases to a brisk minimum and the descent / approach to a
+    // gentle maximum, then let cruise absorb the difference so the total session length is unchanged:
+    // the take-off feels punchy, and cruise runs slightly later to compensate.
+    const integrateTotal = (v) => {
+      let t = 0;
+      for (let i = 1; i <= 160; i += 1) {
+        const sa = pathEnd * ((i - 1) / 160);
+        const sb = pathEnd * (i / 160);
+        t += (sb - sa) / Math.max(0.04, 0.5 * (speedAtDist(sa, v) + speedAtDist(sb, v)));
+      }
+      return t;
+    };
+    const baseSpeed = pathEnd / Math.max(60, focusSeconds || totalSeconds); // m/s on screen at v_rel = 1
+    const vEff = { ...V };
+    let scale = pathEnd / integrateTotal(vEff);
+    const scale0 = scale;
+    for (let iter = 0; iter < 6; iter += 1) {
+      const k = Math.max(1, baseSpeed * scale); // absolute m/s per unit of v_rel
+      vEff.rotate = Math.min(0.5, Math.max(V.rotate, 55 / k));   // roll: at least a brisk taxi→roll
+      vEff.lift = Math.min(0.7, Math.max(V.lift, 90 / k));       // lift-off: reads as a take-off
+      vEff.climb = Math.min(0.9, Math.max(V.climb, 130 / k));    // climb-out: genuinely fast
+      vEff.descent = Math.max(0.3, Math.min(V.descent, 125 / k)); // descent: not a dive on short hops
+      vEff.approach = Math.max(0.16, Math.min(V.approach, 90 / k)); // final: gentle over the ground
+      vEff.touch = Math.max(0.08, Math.min(V.touch, 60 / k));    // flare / rollout
+      scale = pathEnd / integrateTotal(vEff);
+    }
+    // Compensation: only slow cruise back down when the take-off was boosted (long flights), so
+    // cruise keeps roughly its original absolute speed and the freed time goes back to the leg.
+    if (scale > scale0 * 1.001) {
+      vEff.cruise = Math.max(0.55, Math.min(1, V.cruise * scale0 / scale));
+    }
 
     // Integrate ds/v to get time fractions for each phase (then scale to focusSeconds).
     const Nint = 400;
@@ -537,7 +574,7 @@
     for (let i = 1; i <= Nint; i += 1) {
       const s0 = pathEnd * ((i - 1) / Nint);
       const s1 = pathEnd * (i / Nint);
-      const v = Math.max(0.04, 0.5 * (speedAtDist(s0) + speedAtDist(s1)));
+      const v = Math.max(0.04, 0.5 * (speedAtDist(s0, vEff) + speedAtDist(s1, vEff)));
       tAcc += (s1 - s0) / v;
       timeCum.push(tAcc);
     }
@@ -1125,6 +1162,8 @@
   function setFollowing(on) {
     following = on;
     lockTime = 0;
+    // Re-centre on the plane and drop any manual tilt when follow is (re)enabled.
+    if (on) { followOffset = { x: 0, y: 0 }; userPitchOffset = 0; }
     applyZoomAnchor();
     if (!cameraToggle) return;
     cameraToggle.setAttribute('aria-pressed', String(on));
@@ -1138,9 +1177,11 @@
     // Continuous schematic height from ground to cruise — same curve for the plane and the contrail,
     // so the climb→cruise transition never forms a visual cliff.
     const t = clamp(alt01, 0, 1);
-    const eased = t * t * (3 - 2 * t);
+    // Slightly front-loaded ease that keeps rising through the whole climb (a pure smoothstep
+    // flattened out too early and left the plane hugging the ground mid-climb).
+    const eased = t * (0.3 + 0.7 * t);
     // A little real lift near the runway so take-off still reads at close zoom
-    const groundBoost = Math.min(Math.max(0, altM) / Math.max(unitMeters, 1), CRUISE_HEIGHT * 0.45) * (1 - eased);
+    const groundBoost = Math.min(Math.max(0, altM) / Math.max(unitMeters, 1), CRUISE_HEIGHT * 0.65) * (1 - eased);
     return groundBoost + CRUISE_HEIGHT * eased;
   }
 
@@ -1207,9 +1248,10 @@
     if (userGesture || pointerHeld || performance.now() < inputUntil) { desiredPitch = null; return; }
     if (cameraIsFree(fraction)) return;
     const current = map.getCenter();
-    // Target zoom and pitch from the flight state so the camera rides at the plane's level.
+    // Target zoom and pitch from the flight state so the camera rides at the plane's level,
+    // plus whatever zoom / tilt the user added on top.
     const zoom = clamp(scheduledZoom(state) + userZoomOffset, 1, 18);
-    let targetPitch = scheduledPitch(state);
+    let targetPitch = clamp(scheduledPitch(state) + userPitchOffset, 0, 66);
     if (desiredPitch !== null) {
       // Immersive enter/exit still wins briefly, then altitude tracking takes over again.
       targetPitch = desiredPitch;
@@ -1221,8 +1263,12 @@
     // Parallax from the target pitch (not the current one) so height and tilt stay coherent.
     const shift = height * Math.tan(rad(Math.min(targetPitch, 55))) * 0.75;
     const bearing = rad(map.getBearing());
-    const lat = state.lat + deg(shift * Math.cos(bearing) / EARTH_M);
-    let lng = state.lng + deg(shift * Math.sin(bearing) / (EARTH_M * Math.cos(rad(state.lat))));
+    // The user's pan offset: where the plane sits on screen relative to the centre, kept in pixels
+    // so it survives the automatic zoom changes. Camera centre = plane position minus that offset.
+    const offEast = -(followOffset.x * Math.cos(bearing) - followOffset.y * Math.sin(bearing)) * metersPerPixel;
+    const offNorth = -(followOffset.x * Math.sin(bearing) + followOffset.y * Math.cos(bearing)) * metersPerPixel;
+    const lat = state.lat + deg((shift * Math.cos(bearing) + offNorth) / EARTH_M);
+    let lng = state.lng + deg((shift * Math.sin(bearing) + offEast) / (EARTH_M * Math.cos(rad(state.lat))));
     lng += 360 * Math.round((current.lng - lng) / 360);
     const options = { center: [lng, lat], zoom, pitch: targetPitch };
     if (lockTime >= FOLLOW_EASE) {
@@ -1453,9 +1499,22 @@
         userGesture = false;
         if (userPanned) {
           userPanned = false;
-          setFollowing(false);
+          if (following && planeState && fitCam) {
+            // Freeform follow: keep following, but remember where on screen the user parked the
+            // plane, so the camera keeps tracking with the plane held at that spot.
+            const p = map.project([planeState.lng, planeState.lat]);
+            const limit = Math.max(80, Math.min(container.clientWidth, container.clientHeight) * 0.42);
+            followOffset = {
+              x: clamp(p.x - container.clientWidth / 2, -limit, limit),
+              y: clamp(p.y - container.clientHeight / 2, -limit, limit)
+            };
+            lockTime = 0;
+          } else {
+            setFollowing(false);
+          }
         } else if (following && planeState && fitCam && !(liveFraction() <= 0 && !interval)) {
           userZoomOffset = clamp(map.getZoom() - scheduledZoom(planeState), -6, 5);
+          userPitchOffset = clamp(map.getPitch() - scheduledPitch(planeState), -22, 28);
           lockTime = 0;
         }
       });
@@ -1512,6 +1571,8 @@
       }
       document.getElementById('globe-reset').addEventListener('click', () => {
         userZoomOffset = 0;
+        userPitchOffset = 0;
+        followOffset = { x: 0, y: 0 };
         cameraTouched = false;
         // Always show the whole route — release follow so the camera can frame origin to destination.
         setFollowing(false);
